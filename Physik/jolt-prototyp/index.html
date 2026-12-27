@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jolt-Physik-Prototyp – VOIDGL.ITCH.io</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #061116; }
+  #container { width: 100%; height: 100%; }
+  #hud {
+    position: absolute; top: 10px; left: 10px; color: #5ff5e1;
+    font: 13px/1.5 monospace; background: rgba(6,17,22,.8);
+    padding: 8px 12px; border: 1px solid #1f6a72; border-radius: 6px;
+    pointer-events: none; white-space: pre;
+  }
+  #hint {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    color: #f3efe2; font: 14px sans-serif; background: rgba(6,17,22,.7);
+    padding: 6px 14px; border-radius: 6px; pointer-events: none;
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "jolt-physics": "./vendor/jolt-physics.js"
+  }
+}
+</script>
+</head>
+<body>
+<div id="container"></div>
+<div id="hud">Lade Jolt…</div>
+<div id="hint">Klick = Mausfang + Schuss · WASD laufen · Leertaste springen</div>
+
+<script type="module">
+// ---- Test-Hooks für headless Prüfung ----
+window.__test = { ready: false, errors: [], charPos: null, steps: 0, shots: 0, lastHit: null,
+  joltVersion: null, webgl: false, groundState: null, shoot: null, key: null, yaw: null };
+window.addEventListener('error', e => window.__test.errors.push(String(e.message)));
+window.addEventListener('unhandledrejection', e => window.__test.errors.push('promise: ' + e.reason));
+
+import * as THREE from 'three';
+import initJolt from 'jolt-physics';
+
+// ---------- Three.js-Szene (Notbetrieb: ohne WebGL läuft die Physik trotzdem) ----------
+const container = document.getElementById('container');
+let renderer = null;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  container.appendChild(renderer.domElement);
+  window.__test.webgl = true;
+} catch (err) {
+  renderer = null;
+  window.__test.errors.push('WebGL nicht verfügbar, Notbetrieb ohne Bild: ' + err.message);
+}
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a2129);
+scene.fog = new THREE.FogExp2(0x0a2129, 0.015);
+
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 500);
+const dirLight = new THREE.DirectionalLight(0xfff2e0, 1.2);
+dirLight.position.set(10, 20, 8);
+scene.add(dirLight);
+scene.add(new THREE.HemisphereLight(0x5ff5e1, 0x061116, 0.5));
+
+if (renderer) window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------- Jolt starten ----------
+initJolt().then(Jolt => {
+  window.__test.joltVersion = Jolt.getVersion ? Jolt.getVersion() : '1.1.2';
+
+  // --- Physik-Setup (2 Layer: statisch + dynamisch, wie im offiziellen Beispiel) ---
+  const LAYER_NON_MOVING = 0, LAYER_MOVING = 1;
+  const settings = new Jolt.JoltSettings();
+  const objectFilter = new Jolt.ObjectLayerPairFilterTable(2);
+  objectFilter.EnableCollision(LAYER_NON_MOVING, LAYER_MOVING);
+  objectFilter.EnableCollision(LAYER_MOVING, LAYER_MOVING);
+  const bpInterface = new Jolt.BroadPhaseLayerInterfaceTable(2, 2);
+  bpInterface.MapObjectToBroadPhaseLayer(LAYER_NON_MOVING, new Jolt.BroadPhaseLayer(0));
+  bpInterface.MapObjectToBroadPhaseLayer(LAYER_MOVING, new Jolt.BroadPhaseLayer(1));
+  settings.mObjectLayerPairFilter = objectFilter;
+  settings.mBroadPhaseLayerInterface = bpInterface;
+  settings.mObjectVsBroadPhaseLayerFilter = new Jolt.ObjectVsBroadPhaseLayerFilterTable(
+    settings.mBroadPhaseLayerInterface, 2, settings.mObjectLayerPairFilter, 2);
+
+  const jolt = new Jolt.JoltInterface(settings);
+  Jolt.destroy(settings);
+  const physicsSystem = jolt.GetPhysicsSystem();
+  const bodyInterface = physicsSystem.GetBodyInterface();
+  physicsSystem.SetGravity(new Jolt.Vec3(0, -20, 0));
+  const tempAllocator = jolt.GetTempAllocator(); // einmalig, nicht pro Frame
+
+  const movingBPFilter = new Jolt.DefaultBroadPhaseLayerFilter(jolt.GetObjectVsBroadPhaseLayerFilter(), LAYER_MOVING);
+  const movingLayerFilter = new Jolt.DefaultObjectLayerFilter(jolt.GetObjectLayerPairFilter(), LAYER_MOVING);
+  const bodyFilter = new Jolt.BodyFilter();
+  const shapeFilter = new Jolt.ShapeFilter();
+  const updateSettings = new Jolt.ExtendedUpdateSettings();
+  updateSettings.mStickToFloorStepDown = new Jolt.Vec3(0, -0.4, 0);
+  updateSettings.mWalkStairsStepUp = new Jolt.Vec3(0, 0.35, 0);
+
+  // --- Wiederverwendbare Objekte (speicherleck-frei: keine new-Objekte pro Frame) ---
+  const vTmp = new Jolt.Vec3(), vGround = new Jolt.Vec3(),
+        vNew = new Jolt.Vec3(), vJump = new Jolt.Vec3(0, 9, 0),
+        vUp = new Jolt.Vec3(0, 1, 0);
+  const qIdentity = new Jolt.Quat(0, 0, 0, 1); // ACHTUNG: new Quat() ohne Args ist (0,0,0,0) = null!
+  const eTmp = new THREE.Euler();
+  const threeVec = new THREE.Vector3();
+  const posTmp = { x: 0, y: 0, z: 0 }; // wiederverwendet statt new-Objekt pro Frame
+  // Getter-Ergebnisse (GetPosition/GetLinearVelocity/…) zeigen teils auf stabilen
+  // Speicher im Body – Jolt.destroy() corruptet sonst den dlmalloc-Heap (OOB-Crashes).
+  // Referenz-Muster: Getter-Wrapper nie destroyen, Werte nur auslesen.
+  const readVec3 = (src) => { const x = src.GetX(), y = src.GetY(), z = src.GetZ(); return { x, y, z }; };
+
+  // sIdentity ist in manchen Jolt-Bindings nicht auf der Prototype-Kette verfügbar;
+  // neue Quats pro Aufruf sind hier ok (nur Init, 15x) und vermeiden doppelte Besitzer.
+  const identity = () => new Jolt.Quat(0, 0, 0, 1);
+  const staticBox = (pos, half, color = 0x1f6a72) => {
+    const cs = new Jolt.BodyCreationSettings(new Jolt.BoxShape(half), new Jolt.RVec3(pos[0], pos[1], pos[2]), identity(), Jolt.EMotionType_Static, LAYER_NON_MOVING);
+    const body = bodyInterface.CreateBody(cs);
+    bodyInterface.AddBody(body.GetID(), Jolt.EActivation_Activate);
+    Jolt.destroy(cs);
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(half.GetX() * 2, half.GetY() * 2, half.GetZ() * 2),
+      new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9 }));
+    mesh.position.set(pos[0], pos[1], pos[2]);
+    scene.add(mesh);
+    return body;
+  };
+  const dynamicBox = (pos, half, color = 0xff6a3d) => {
+    const cs = new Jolt.BodyCreationSettings(new Jolt.BoxShape(half), new Jolt.RVec3(pos[0], pos[1], pos[2]), identity(), Jolt.EMotionType_Dynamic, LAYER_MOVING);
+    cs.mOverrideMassProperties = Jolt.EOverrideMassProperties_CalculateInertia;
+    cs.mMassPropertiesOverride.mMass = 2;
+    cs.mFriction = 0.6;
+    const body = bodyInterface.CreateBody(cs);
+    bodyInterface.AddBody(body.GetID(), Jolt.EActivation_Activate);
+    Jolt.destroy(cs);
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(half.GetX() * 2, half.GetY() * 2, half.GetZ() * 2),
+      new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.7 }));
+    mesh.userData.body = body;
+    scene.add(mesh);
+    return { body, mesh };
+  };
+
+  // --- Szene: Boden, Wände, Treppe, Kisten ---
+  staticBox([0, -0.5, 0], new Jolt.Vec3(60, 0.5, 60), 0x14343a);            // Boden
+  staticBox([-15, 1.5, 0], new Jolt.Vec3(0.5, 1.5, 12), 0x1f6a72);          // Wand West
+  staticBox([15, 1.5, 0], new Jolt.Vec3(0.5, 1.5, 12), 0x1f6a72);           // Wand Ost
+  for (let i = 0; i < 6; i++)                                                // Treppe
+    staticBox([8 + i * 1.2, 0.25 + i * 0.3, -12], new Jolt.Vec3(1, 0.15 + i * 0.15, 1.5), 0x2a4a52);
+  const crates = [];
+  for (let i = 0; i < 5; i++)
+    crates.push(dynamicBox([-6 + i * 1.6, 1 + i * 1.2, 6], new Jolt.Vec3(0.5, 0.5, 0.5)));
+  staticBox([0, 0.4, -6], new Jolt.Vec3(2, 0.4, 2), 0x5ff5e1);              // Podest zum Drüberlaufen
+
+  // --- Charakter: Kapsel via CharacterVirtual ---
+  const charHalfHeight = 0.55, charRadius = 0.35; // Kapsel gesamt 1.8 m
+  const shapeSettings = new Jolt.CapsuleShapeSettings(charHalfHeight, charRadius);
+  const charShape = shapeSettings.Create().Get();
+  Jolt.destroy(shapeSettings);
+  const charSettings = new Jolt.CharacterVirtualSettings();
+  charSettings.mMass = 70;
+  charSettings.mMaxSlopeAngle = 45 * Math.PI / 180;
+  charSettings.mMaxStrength = 100;
+  charSettings.mShape = charShape;
+  charSettings.mBackFaceMode = Jolt.EBackFaceMode_CollideWithBackFaces;
+  charSettings.mCharacterPadding = 0.02;
+  charSettings.mPenetrationRecoverySpeed = 1.0;
+  charSettings.mPredictiveContactDistance = 0.1;
+  charSettings.mSupportingVolume = new Jolt.Plane(new Jolt.Vec3(0, 1, 0), -charRadius);
+  const character = new Jolt.CharacterVirtual(charSettings,
+    new Jolt.RVec3(0, charHalfHeight + charRadius + 0.2, 0), identity(), physicsSystem);
+  Jolt.destroy(charSettings);
+
+  // Erste Person: kein Charakter-Mesh nötig (war bisher permanent unsichtbar und
+  // wurde trotzdem jeden Frame gesetzt – entfällt als ungenutzte Ressource).
+
+  // --- Eingabe ---
+  const input = { f: false, b: false, l: false, r: false, jump: false };
+  const keyMap = { KeyW: 'f', KeyS: 'b', KeyA: 'l', KeyD: 'r', Space: 'jump' };
+  addEventListener('keydown', e => { if (keyMap[e.code]) { input[keyMap[e.code]] = true; e.preventDefault(); } });
+  addEventListener('keyup', e => { if (keyMap[e.code]) { input[keyMap[e.code]] = false; e.preventDefault(); } });
+  // Test-Hook: Tasten simulieren, ohne echtes Keyboard
+  window.__test.key = (code, down) => { if (keyMap[code]) input[keyMap[code]] = !!down; };
+
+  let yaw = 0, pitch = 0;
+  window.__test.setYaw = (v) => { yaw = v; };
+  window.__test.vel = () => {
+    const lv = character.GetLinearVelocity();
+    const gv = character.GetGroundVelocity();
+    return { lv: [lv.GetX(), lv.GetY(), lv.GetZ()], gv: [gv.GetX(), gv.GetY(), gv.GetZ()], gs: character.GetGroundState() };
+  };
+  window.__test.setPitch = (v) => { pitch = v; };
+  const canvas = renderer ? renderer.domElement : null;
+  if (canvas) canvas.addEventListener('click', () => canvas.requestPointerLock());
+  addEventListener('mousemove', e => {
+    if (canvas && document.pointerLockElement !== canvas) return;
+    yaw -= e.movementX * 0.0022;
+    pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * 0.0022));
+  });
+
+  // --- Schuss = Raycast (tracet sofort vom Visier) ---
+  const ray = new Jolt.RRayCast();          // einmalig anlegen, wiederverwenden
+  const raySettings = new Jolt.RayCastSettings();
+  const shootState = { best: 1, point: null };
+  const collector = new Jolt.CastRayCollectorJS();
+  collector.OnBody = () => {};
+  collector.AddHit = (hitPtr) => {
+    const hit = Jolt.wrapPointer(hitPtr, Jolt.RayCastResult);
+    if (hit.mFraction < shootState.best) {
+      shootState.best = hit.mFraction;
+      shootState.point = ray.GetPointOnRay(hit.mFraction);
+    }
+    collector.UpdateEarlyOutFraction(hit.mFraction);
+    // Wie Referenz (ray_cast.html): Hit-Wrapper nicht destroyen – der native
+    // RayCastResult ist transient, ein Destroy wäre ein Double-Free.
+  };
+  collector.Reset = () => collector.ResetEarlyOutFraction();
+  const tracerMat = new THREE.LineBasicMaterial({ color: 0xff6a3d });
+  let tracer = null, tracerTime = 0;
+
+  const shoot = () => {
+    window.__test.shots++;
+    shootState.best = 1; shootState.point = null;
+    const dir = camera.getWorldDirection(threeVec);
+    ray.mOrigin.Set(camera.position.x, camera.position.y, camera.position.z);
+    ray.mDirection.Set(dir.x * 100, dir.y * 100, dir.z * 100);
+    collector.Reset();
+    physicsSystem.GetNarrowPhaseQuery().CastRay(ray, raySettings, collector, movingBPFilter, movingLayerFilter, bodyFilter, shapeFilter);
+
+    if (shootState.point) {
+      const p = readVec3(shootState.point);
+      shootState.point = null;
+      window.__test.lastHit = { x: p.x, y: p.y, z: p.z, fraction: shootState.best };
+      if (renderer) {
+        const end = new THREE.Vector3(p.x, p.y, p.z);
+        const geo = new THREE.BufferGeometry().setFromPoints([camera.position.clone(), end]);
+        if (tracer) { scene.remove(tracer); tracer.geometry.dispose(); }
+        tracer = new THREE.Line(geo, tracerMat);
+        scene.add(tracer);
+        tracerTime = 0.12;
+      }
+    } else {
+      window.__test.lastHit = null;
+    }
+  };
+  window.__test.shoot = shoot;
+  // Test-Hook: Kistenstellungen (für Kollisions-Prüfung im Headless-Test)
+  window.__test.crates = () => crates.map(c => { const bp = readVec3(c.body.GetPosition()); return { x: bp.x, y: bp.y, z: bp.z }; });
+  if (canvas) canvas.addEventListener('mousedown', e => { if (e.button === 0) shoot(); });
+  addEventListener('mousedown', e => { if (e.button === 0 && !canvas) shoot(); }); // Notbetrieb ohne Canvas
+
+  // --- Haupt-Charakter-Bewegung (Muster aus dem offiziellen CharacterVirtual-Beispiel) ---
+  const desiredVelocity = new THREE.Vector3();
+  const characterSpeed = 6.0, sprintSpeed = 9.0, jumpSpeed = 9.0;
+
+  function handleInput(dt, sprinting) {
+    const forward = (input.f ? 1 : 0) - (input.b ? 1 : 0);
+    const right = (input.r ? 1 : 0) - (input.l ? 1 : 0);
+    const speed = sprinting ? sprintSpeed : characterSpeed;
+    // Kamera-Yaw -> Bewegungsrichtung (three: Kamera schaut bei yaw=0 nach -Z)
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    let dx = fx * forward + rx * right;
+    let dz = fz * forward + rz * right;
+    const len = Math.hypot(dx, dz);
+    if (len > 0) { dx /= len; dz /= len; }
+    desiredVelocity.set(dx * speed, 0, dz * speed);
+
+    character.SetUp(vUp);
+    character.SetRotation(qIdentity);
+    character.UpdateGroundVelocity();
+    const lv = readVec3(character.GetLinearVelocity());
+    const gv = readVec3(character.GetGroundVelocity());
+    const grav = readVec3(physicsSystem.GetGravity());
+
+    const onGround = character.GetGroundState() === Jolt.EGroundState_OnGround;
+    // Auf dem Boden: Geschwindigkeit aus der Ground-Velocity Nullen (wie Referenz).
+    // Sonst akkumuliert lv.y/jede Frame += grav*dt unendlich (Body wird nicht
+    // zurückgesetzt, nur die Position durch den Mover begrenzt) -> Beschuss.
+    if (onGround) {
+      vNew.Set(gv.x, gv.y, gv.z);
+      if (input.jump) vNew.Add(vJump);
+    } else {
+      vNew.Set(lv.x, lv.y, lv.z);
+    }
+    // ACHTUNG: Jolt Vec3.Set() gibt undefined zurück (kein this!) –
+    // vNew.Add(vTmp.Set(...)) wäre ein stummer No-op. Erst setzen, dann adden.
+    vTmp.Set(0, grav.y * dt, 0);
+    vNew.Add(vTmp);
+    if (onGround || len > 0) {
+      vTmp.Set(desiredVelocity.x, 0, desiredVelocity.z);
+      vNew.Add(vTmp);
+    }
+    character.SetLinearVelocity(vNew);
+  }
+
+  // --- Render-Loop ---
+  const clock = new THREE.Clock();
+  const hud = document.getElementById('hud');
+  let time = 0, frames = 0, fpsTime = 0, fps = 0;
+
+  function animate() {
+    requestAnimationFrame(animate);
+    let dt = Math.min(clock.getDelta(), 1 / 30);
+    time += dt; frames++; fpsTime += dt;
+    if (fpsTime >= 0.5) { fps = Math.round(frames / fpsTime); frames = 0; fpsTime = 0; }
+
+    handleInput(dt, false);
+    character.ExtendedUpdate(dt, vUp, updateSettings,
+      movingBPFilter, movingLayerFilter, bodyFilter, shapeFilter, tempAllocator);
+    jolt.Step(dt, dt > 1 / 55 ? 2 : 1);
+    window.__test.steps++;
+
+    // Kamera (First-Person: Auge 0.7 m über Kapselmitte)
+    const p = readVec3(character.GetPosition());
+    camera.position.set(p.x, p.y + 0.7, p.z);
+    eTmp.set(pitch, yaw, 0, 'YXZ');
+    camera.quaternion.setFromEuler(eTmp);
+
+    // Dynamische Kisten synchronisieren
+    for (const c of crates) {
+      const b = c.body;
+      const bp = readVec3(b.GetPosition());
+      c.mesh.position.set(bp.x, bp.y, bp.z);
+      const q = b.GetRotation();
+      c.mesh.quaternion.set(q.GetX(), q.GetY(), q.GetZ(), q.GetW());
+      // GetRotation() liefert einen stabilen Pointer in den Body – Jolt.destroy(q)
+      // würde den dlmalloc-Heap corrupten (Referenz-Muster: Getter nicht destroyen).
+    }
+
+    if (tracer) { tracerTime -= dt; if (tracerTime <= 0) { scene.remove(tracer); tracer.geometry.dispose(); tracer = null; } }
+
+    const onGround = character.GetGroundState() === Jolt.EGroundState_OnGround;
+    window.__test.groundState = onGround ? 'ground' : 'air';
+    hud.textContent =
+      `Jolt ${window.__test.joltVersion} | ${fps} FPS${renderer ? '' : ' | Notbetrieb ohne WebGL'}\n` +
+      `Pos: ${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}  [${onGround ? 'ground' : 'air'}]\n` +
+      `Shots: ${window.__test.shots}` + (window.__test.lastHit ? ` | letzter Treffer: (${window.__test.lastHit.x.toFixed(1)}, ${window.__test.lastHit.y.toFixed(1)}, ${window.__test.lastHit.z.toFixed(1)})` : '');
+
+    if (renderer) renderer.render(scene, camera);
+    window.__test.ready = true;
+    posTmp.x = p.x; posTmp.y = p.y; posTmp.z = p.z;
+    window.__test.charPos = posTmp; // wiederverwendet, kein neues Objekt pro Frame
+  }
+  animate();
+}).catch(err => {
+  window.__test.errors.push('initJolt: ' + err);
+  document.getElementById('hud').textContent = 'FEHLER: ' + err;
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title data-i18n="page.title">VOIDGL.ITCH.io — Spielbarer Einstieg</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1a1f'/%3E%3Cpath d='M32 14 L46 32 L32 50 L18 32 Z' fill='%231f6a72' stroke='%235ff5e1' stroke-width='3'/%3E%3Cpath d='M21 43 L43 21' stroke='%23ff6a3d' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%235ff5e1'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="Interface/style.css">
+<link rel="stylesheet" href="Interface/hud.css">
+<link rel="stylesheet" href="game.css">
+<link rel="stylesheet" href="Spiel/css/hero-select.css">
+<script>
+/* Splash-Screen: wird NUR bei Aufruf via file:/// eingeblendet (Overlay mit Logo,
+   Logo ~1,35 s lang zeigen, dann Fade-out binnen 500 ms, danach Entfernung aus dem DOM). */
+(function () {
+  if (location.protocol !== 'file:') return;
+
+  var splash = document.createElement('div');
+  splash.id = 'splash';
+  splash.setAttribute('aria-hidden', 'true');
+  splash.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#000;' +
+    'display:flex;align-items:center;justify-content:center;' +
+    'opacity:1;transition:opacity .45s ease;';
+
+  var logo = document.createElement('img');
+  logo.src = 'Images/logo.svg';
+  logo.alt = 'VOIDGL.ITCH.io';
+  logo.style.cssText = 'width:min(70vw,560px);height:auto;user-select:none;';
+  splash.appendChild(logo);
+  document.documentElement.appendChild(splash);
+
+  var dismissed = false;
+  function dismiss() {
+    if (dismissed) return;
+    dismissed = true;
+    splash.style.opacity = '0';
+    splash.addEventListener('transitionend', function () { splash.remove(); });
+    setTimeout(function () { if (splash.isConnected) splash.remove(); }, 600);
+  }
+
+  /* Etwa 1,35 s zeigen, sobald das Logo da ist; Failsafe, falls das Logo nie lädt. */
+  function showAndDismiss() { setTimeout(dismiss, 1350); }
+  if (logo.complete && logo.naturalWidth > 0) {
+    showAndDismiss();
+  } else {
+    logo.addEventListener('load', showAndDismiss);
+    logo.addEventListener('error', showAndDismiss);
+    setTimeout(function () { if (!dismissed) dismiss(); }, 3000);
+  }
+})();
+</script>
+</head>
+<body>
+
+<!-- 3D-Bühne: Canvas des Charakter-Viewers (Models/js/viewer.js) -->
+<canvas id="stage" aria-label="Arena 3D-Ansicht" data-i18n-aria-label="a11y.stage" tabindex="-1"></canvas>
+<div class="scanlines" aria-hidden="true"></div>
+
+<div class="status" id="status" aria-live="polite"><i></i><span id="statusText" data-i18n="status.menu">Menü</span></div>
+
+<!-- ================================================================ HUD -->
+<div id="hud" aria-hidden="true">
+
+  <!-- Schaden: Vignette + Richtungsanzeige -->
+  <div id="dmgVignette" aria-hidden="true"></div>
+  <div id="dmgDir" aria-hidden="true">
+    <div class="arc" id="dmgArc">
+      <svg viewBox="0 0 220 220">
+        <path d="M62 44 A96 96 0 0 1 158 44" fill="none" stroke="#ff6a3d" stroke-width="7" stroke-linecap="round"/>
+        <path d="M76 56 A78 78 0 0 1 144 56" fill="none" stroke="rgba(255,106,61,.45)" stroke-width="4" stroke-linecap="round"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Fadenkreuz + Treffermarker -->
+  <div id="crosshair" aria-hidden="true">
+    <div class="ch t"></div><div class="ch b"></div><div class="ch l"></div><div class="ch r"></div>
+    <div class="dot"></div>
+  </div>
+  <div id="hitmarker" aria-hidden="true"></div>
+
+  <!-- Vitalität unten links -->
+  <div class="vitals" id="vitals">
+    <div class="vitalRow">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 4 13.5C1.6 11.3 1.8 7.4 4.6 5.6 6.9 4.1 10 4.8 12 7c2-2.2 5.1-2.9 7.4-1.4 2.8 1.8 3 5.7.6 7.9L12 21z" fill="#ff6a3d"/></svg>
+      <div class="barWrap"><div class="fill" id="hpFill"></div><div class="ticks"></div></div>
+      <div class="vitalNum" id="hpNum">100<small data-i18n="hud.health">Leben</small></div>
+    </div>
+    <div class="vitalRow">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3z" fill="#1f6a72" stroke="#5ff5e1" stroke-width="1.4"/></svg>
+      <div class="barWrap"><div class="fill" id="shFill"></div><div class="ticks"></div></div>
+      <div class="vitalNum" id="shNum">50<small data-i18n="hud.shield">Schild</small></div>
+    </div>
+  </div>
+
+  <!-- Fähigkeiten unten Mitte -->
+  <div class="abilities" id="abilities">
+    <div class="ability ready" data-abil="dash" data-key="Shift" data-cd-total="4" title="Dash" data-i18n-title="hud.ability.dash">
+      <span class="key">Shift</span>
+      <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+      <div class="cdCover"></div><div class="cdText">0</div>
+    </div>
+    <div class="ability ready" data-abil="shield" data-key="Q" data-cd-total="12" title="Schild-Puls" data-i18n-title="hud.ability.shield">
+      <span class="key">Q</span>
+      <svg viewBox="0 0 24 24"><path d="M12 3 19 6v5c0 4.4-3 8.4-7 10-4-1.6-7-5.6-7-10V6l7-3z"/><path d="M12 8v5"/></svg>
+      <div class="cdCover"></div><div class="cdText">0</div>
+    </div>
+    <div class="ability ready" data-abil="salve" data-key="E" data-cd-total="8" title="Wespenstich-Salve" data-i18n-title="hud.ability.salve">
+      <span class="key">E</span>
+      <svg viewBox="0 0 24 24"><path d="M4 20 20 4M9 4h11v11"/><path d="M14 14l6 6"/></svg>
+      <div class="cdCover"></div><div class="cdText">0</div>
+    </div>
+  </div>
+
+  <!-- Munition unten rechts -->
+  <div class="ammoPanel">
+    <div class="weaponName" id="weaponName">Koil-Karabiner <span class="mode">»Wespenstich«</span></div>
+    <div class="ammoLine">
+      <span id="ammoMag">24</span>
+      <span id="ammoReserve">180</span>
+    </div>
+    <div class="reloadWrap" id="reloadWrap"><div id="reloadFill"></div></div>
+    <div class="noAmmoHint" id="noAmmoHint" data-i18n="hud.noAmmo">Munition leer — [R] nachladen</div>
+  </div>
+
+  <!-- Oben Mitte: Runde + Scoreboard -->
+  <div class="topCenter">
+    <div class="roundChip">
+      <div class="scoreSide ally"><span class="tag" data-i18n="hud.team">Team</span><span id="scoreAlly">0</span></div>
+      <span id="roundTime">05:00</span>
+      <div class="scoreSide enemy"><span class="tag" data-i18n="hud.enemy">Feind</span><span id="scoreEnemy">0</span></div>
+    </div>
+  </div>
+
+  <div id="scoreboard" role="dialog" aria-label="Scoreboard" data-i18n-aria-label="a11y.scoreboard">
+    <div class="sbHead">
+      <span class="t" data-i18n="sb.title">Arena · Runde 1</span>
+      <span class="s" data-i18n="sb.holdTab">Tab halten zum Anzeigen</span>
+    </div>
+    <div class="sbTabs">
+      <button type="button" data-pane="scores" aria-pressed="true" data-i18n="sb.tab.scores">Punkte</button>
+      <button type="button" data-pane="time" aria-pressed="false" data-i18n="sb.tab.time">Zeit</button>
+    </div>
+    <div class="sbPane on" data-pane="scores">
+      <table class="sbTable">
+        <thead><tr><th data-i18n="sb.col.player">Spieler</th><th class="num" data-i18n="sb.col.kills">Kills</th><th class="num" data-i18n="sb.col.deaths">Tode</th><th class="num" data-i18n="sb.col.points">Punkte</th></tr></thead>
+        <tbody>
+          <tr class="me"><td class="name" id="sbMeName">DU · VANTA-7</td><td class="num" id="sbMeKills">0</td><td class="num" id="sbMeDeaths">0</td><td class="num" id="sbMeScore">0</td></tr>
+          <tr><td class="name">KORVAX-7</td><td class="num" id="sbKorvaxKills">0</td><td class="num">0</td><td class="num" id="sbKorvaxScore">0</td></tr>
+          <tr class="enemy"><td class="name">Nyx.exe</td><td class="num">0</td><td class="num">0</td><td class="num" id="sbNyxScore">0</td></tr>
+          <tr class="enemy"><td class="name">Sturmbrecher</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+          <tr><td class="name">ODESSA-Link</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="sbPane" data-pane="time">
+      <table class="sbTable">
+        <thead><tr><th data-i18n="sb.time.event">Ereignis</th><th class="num" data-i18n="sb.time.remaining">Verbleibend</th><th class="num" data-i18n="sb.time.status">Status</th></tr></thead>
+        <tbody>
+          <tr class="me"><td class="name" data-i18n="sb.time.roundTime">Rundenzeit</td><td class="num" id="sbTimeLeft">05:00</td><td class="num" data-i18n="sb.time.running">läuft</td></tr>
+          <tr><td class="name" data-i18n="sb.time.objective">Objektiv: Kern stürmen</td><td class="num">01:24</td><td class="num" data-i18n="sb.time.active">aktiv</td></tr>
+          <tr><td class="name" data-i18n="sb.time.overload">Überladung</td><td class="num">00:47</td><td class="num" data-i18n="sb.time.ready">bereit</td></tr>
+          <tr class="enemy"><td class="name" data-i18n="sb.time.enemySprint">Feindlicher Sprint</td><td class="num">03:10</td><td class="num">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Killfeed oben rechts -->
+  <div id="killfeed" aria-live="polite"></div>
+
+  <!-- Objektive oben links -->
+  <div id="objective">
+    <div class="objItem">
+      <div class="t" data-i18n="hud.objective.title">Hauptziel</div>
+      <div class="d"><span data-i18n="hud.objective.drones">Drohnen abschießen</span> — <b id="objDrones">3</b> <span data-i18n="hud.objective.active">aktiv</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ Pause-Overlay -->
+<div id="pauseOverlay" class="gameOverlay" role="dialog" aria-modal="true" aria-label="Pause" data-i18n-aria-label="a11y.pause">
+  <div class="overlayBox">
+    <div class="sectionTitle" data-i18n="pause.title">Pause</div>
+    <p class="quitText" data-i18n="pause.text">Die Sitzung ist angehalten. Die Arena läuft dir nicht weg.</p>
+    <div class="overlayBtns">
+      <button class="ctl primary" type="button" id="btnPauseResume">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        <span data-i18n="pause.resume">Weiterspielen</span><span class="keyHint">Esc</span>
+      </button>
+      <button class="ctl" type="button" id="btnPauseMenu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+        <span data-i18n="common.mainMenu">Hauptmenü</span><span class="keyHint">M</span>
+      </button>
+      <button class="ctl danger" type="button" id="btnPauseQuit">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        <span data-i18n="pause.quit">Beenden</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ Game-Over-Overlay -->
+<div id="gameoverOverlay" class="gameOverlay" role="dialog" aria-modal="true" aria-label="Game Over" data-i18n-aria-label="a11y.gameover">
+  <div class="overlayBox">
+    <div class="sectionTitle" id="gameoverTitle">Gefallen</div>
+    <p class="quitText" id="gameoverText">Die Arena hat diese Runde gewonnen.</p>
+    <div class="overStats">
+      <div class="overStat"><span data-i18n="gameover.stats.kills">Kills</span><b id="overKills">0</b></div>
+      <div class="overStat"><span data-i18n="gameover.stats.score">Punkte</span><b id="overScore">0</b></div>
+      <div class="overStat"><span data-i18n="gameover.stats.survived">Überlebt</span><b id="overTime">00:00</b></div>
+    </div>
+    <div class="overlayBtns">
+      <button class="ctl primary" type="button" id="btnRetry">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>
+        <span data-i18n="gameover.retry">Neu starten</span><span class="keyHint">Enter</span>
+      </button>
+      <button class="ctl" type="button" id="btnOverMenu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+        <span data-i18n="common.mainMenu">Hauptmenü</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ Menü -->
+<div id="menu" role="dialog" aria-modal="true" aria-label="Hauptmenü" data-i18n-aria-label="a11y.mainMenu">
+  <div class="menuBox">
+    <div class="menuHead">
+      <svg class="menuMark" viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M31 5 L55 19 M59 36 L51 50 L32 60 M15 50 L7 36" fill="none" stroke="#f3efe2" stroke-width="5" stroke-linecap="round"/>
+        <path d="M12 18 L27 7" fill="none" stroke="#ff6a3d" stroke-width="5" stroke-linecap="round"/>
+        <path d="M32 15 L45 32 L32 49 L19 32 Z" fill="#1f6a72" stroke="#5ff5e1" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M21 43 L43 21" stroke="#ff6a3d" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="32" cy="32" r="3.6" fill="#5ff5e1"/>
+      </svg>
+      <div>
+        <div class="eyebrow">ARENA</div>
+        <h1 class="menuTitle">VOIDGL.ITCH.io</h1>
+      </div>
+    </div>
+
+    <!-- Hauptmenü -->
+    <section class="view on" id="view-main" data-view="main">
+      <nav class="navList" aria-label="Hauptnavigation" data-i18n-aria-label="a11y.mainNav">
+        <button class="ctl navItem primary" type="button" data-action="multiplayer" id="btnMultiplayer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M15 14a5 5 0 0 1 6 5v1"/></svg>
+          <span><span data-i18n="menu.mp.title">Multiplayer Arena</span><span class="sub" data-i18n="menu.mp.sub">Offene Lobbys · Karte wählen · live</span></span><span class="keyHint">Enter</span>
+        </button>
+        <button class="ctl navItem" type="button" data-action="start">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+          <span><span data-i18n="menu.practice.title">Übungsarena</span><span class="sub" data-i18n="menu.practice.sub">Bot Match</span></span>
+        </button>
+        <button class="ctl navItem" type="button" data-action="loadout">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7a8 8 0 0 1 16 0v7"/><path d="M12 3v3"/></svg>
+          <span><span data-i18n="menu.loadout.title">Waffen &amp; Charakter</span><span class="sub" data-i18n="menu.loadout.sub">Loadout wählen · 6 Charaktere in 3D</span></span>
+        </button>
+        <button class="ctl navItem" type="button" data-action="options">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          <span><span data-i18n="menu.options.title">Optionen</span><span class="sub" data-i18n="menu.options.sub">Audio · Grafik · Steuerung</span></span>
+        </button>
+        <button class="ctl navItem" type="button" data-action="controls">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+          <span><span data-i18n="menu.controls.title">Steuerung</span><span class="sub" data-i18n="menu.controls.sub">Tastenbelegung ansehen</span></span>
+        </button>
+        <button class="ctl navItem danger" type="button" data-action="quit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span><span data-i18n="menu.quit.title">Beenden</span><span class="sub" data-i18n="menu.quit.sub">Sitzung verlassen</span></span>
+        </button>
+      </nav>
+    </section>
+
+    <!-- Multiplayer-Lobby -->
+    <section class="view" id="view-multiplayer" data-view="multiplayer">
+      <div class="sectionTitle" data-i18n="mp.title">Lobby · Karte wählen</div>
+      <p class="quitText" data-i18n="mp.intro">Öffentliche Lobbys über den MQTT-Broker. Kein Konto, keine Installation.</p>
+      <div class="mpStatus" id="mpConnection" role="status" data-i18n="mp.connecting">Verbinde mit Arena …</div>
+      <div class="mpActions">
+        <label class="mpField"><span data-i18n="mp.name.label">Dein Name</span><input id="mpPlayerName" type="text" maxlength="24" placeholder="Arena-Läufer" data-i18n-placeholder="mp.name.placeholder" autocomplete="off"></label>
+      </div>
+      <div class="mpActions">
+        <label class="mpField"><span data-i18n="mp.map.label">Karte</span>
+          <select id="mpMapSelect">
+            <option value="moonbase" selected>Mondlandschaft</option>
+            <option value="glutwerk">Glutwerk 04</option>
+            <option value="wueste">Desert Wasteland</option>
+            <option value="insel">Insel-Dschungel · Korallensaum</option>
+            <option value="nachtprobe">CTF-Nachtprobe · Konzertsaal nach Mitternacht</option>
+            <option value="wolkenarchiv">Wolkenarchiv · Über der Wolkendecke</option>
+            <option value="pulsader">CTF-Pulsader · Aufgebrochene Gesteinsfalte</option>
+            <option value="faltbuch">Faltbuch · Aufgeschlagenes Pop-up-Buch (Kontrollzone)</option>
+            <option value="tiefbecken">Tiefbecken · Stillgelegtes Art-déco-Hallenbad (Bojenstaffel)</option>
+            <option value="lichtspiel">Lichtspiel · Ehemaliges Stummfilmstudio (Doppelbelichtung)</option>
+            <option value="scherbenhof">Scherbenhof · Innenhof einer Keramikwerkstatt (Linienbruch)</option>
+            <option value="klanggarten">Klanggarten · Skulpturengarten für übergroße Musikinstrumente (Nachhall)</option>
+            <option value="schneekehre">Schneekehre · Verschneites Alpendorf mit dem letzten Schlitten (Schlittenziehen)</option>
+            <option value="siegelbank">Siegelbank · Stillgelegte Art-déco-Bank mit drei Schalterhallen (Tresorfolge)</option>
+            <option value="meridian">Fernmaß · Das Meridianfeld – Freiluft-Vermessungsfeld auf einer Hochebene (Doppelpeilung)</option>
+            <option value="freifahrt">Freifahrt · Der Jahrmarkt – Stempelpaar zwischen Karussellring und Festplatzbögen (4 gegen 4)</option>
+            <option value="ruecklauf">Rücklauf · Die Gepäckhalle – Weichenduell an den drei Sortierstationen (4 gegen 4 bis 6 gegen 6)</option>
+            <option value="pegelwerk">Pegelwerk · Die Schleusenhalle – Wassergebot an den drei Schleusenkammern (4 gegen 4)</option>
+          </select>
+        </label>
+        <label class="mpField"><span data-i18n="mp.lobbyName.label">Lobby-Name</span><input id="mpLobbyName" type="text" maxlength="32" placeholder="Z.B. TRITON-7" data-i18n-placeholder="mp.lobbyName.placeholder" autocomplete="off"></label>
+        <button class="ctl primary" type="button" id="btnCreateLobby" data-i18n="mp.create">Lobby erstellen</button>
+      </div>
+      <div class="mpActions">
+        <label class="mpField"><span data-i18n="mp.code.label">Beitritts-Code</span><input id="mpJoinCode" type="text" maxlength="12" placeholder="Z.B. TRITON-7" data-i18n-placeholder="mp.code.placeholder" autocomplete="off"></label>
+        <button class="ctl" type="button" id="btnJoinCode" data-i18n="mp.join">Lobby betreten</button>
+      </div>
+      <div class="sectionTitle" style="margin-top:18px" data-i18n="mp.openLobbies">Offene Lobbys</div>
+      <div id="mpLobbyList" class="mpLobbyList" aria-live="polite"><div class="mpEmpty" data-i18n="mp.loading">Lobbys werden geladen …</div></div>
+      <div class="menuFoot">
+        <span class="hint" data-i18n="mp.hint">Solo ist ebenfalls möglich ·Esc: zurück</span>
+        <button class="ctl" type="button" data-action="back" data-i18n="common.back">Zurück</button>
+      </div>
+    </section>
+
+    <!-- Optionen -->
+    <section class="view" id="view-options" data-view="options">
+      <div class="sectionTitle" data-i18n="options.language.section">Sprache</div>
+      <div class="optRow">
+        <div class="optLabel"><span data-i18n="options.language.label">Sprache</span><small data-i18n="options.language.desc">Anzeigesprache des Spiels</small></div>
+        <div class="optControl">
+          <div class="segGroup" id="optLanguage" role="group" aria-label="Sprache" data-i18n-aria-label="a11y.language">
+            <button type="button" data-lang="en" aria-pressed="true" lang="en">English</button>
+            <button type="button" data-lang="de" aria-pressed="false" lang="de">Deutsch</button>
+            <button type="button" data-lang="es" aria-pressed="false" lang="es">Español</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sectionTitle" data-i18n="options.audio">Audio</div>
+      <div class="optRow">
+        <div class="optLabel" data-i18n="options.volume">Gesamtlautstärke</div>
+        <div class="optControl"><input class="slider" type="range" id="optVolume" min="0" max="100" value="70"><span class="sliderVal" id="optVolumeVal">70%</span></div>
+      </div>
+      <div class="optRow">
+        <div class="optLabel"><span data-i18n="options.music">Musik</span><small data-i18n="options.music.desc">Ambient &amp; Kampfmusik</small></div>
+        <div class="optControl"><input class="slider" type="range" id="optMusic" min="0" max="100" value="50"><span class="sliderVal" id="optMusicVal">50%</span></div>
+      </div>
+      <div class="optRow">
+        <div class="optLabel"><span data-i18n="options.sfx">Effekte</span><small data-i18n="options.sfx.desc">Waffen, Schritte, HUD</small></div>
+        <div class="optControl"><input class="slider" type="range" id="optSfx" min="0" max="100" value="85"><span class="sliderVal" id="optSfxVal">85%</span></div>
+      </div>
+
+      <div class="sectionTitle" data-i18n="options.graphics">Grafik</div>
+      <div class="optRow">
+        <div class="optLabel"><span data-i18n="options.quality">Qualität</span><small data-i18n="options.quality.desc">Auflösung, Schatten, Effekte</small></div>
+        <div class="optControl">
+          <div class="segGroup" id="optQuality" role="group" aria-label="Grafikqualität" data-i18n-aria-label="a11y.quality">
+            <button type="button" data-q="low" aria-pressed="false" data-i18n="options.quality.low">Niedrig</button>
+            <button type="button" data-q="mid" aria-pressed="true" data-i18n="options.quality.mid">Mittel</button>
+            <button type="button" data-q="high" aria-pressed="false" data-i18n="options.quality.high">Hoch</button>
+            <button type="button" data-q="ultra" aria-pressed="false" data-i18n="options.quality.ultra">Ultra</button>
+          </div>
+        </div>
+      </div>
+      <div class="optRow">
+        <div class="optLabel" data-i18n="options.hudScale">HUD-Skalierung</div>
+        <div class="optControl">
+          <div class="segGroup" id="optHudScale" role="group" aria-label="HUD-Größe" data-i18n-aria-label="a11y.hudScale">
+            <button type="button" data-s="0.85" aria-pressed="false" data-i18n="options.hudScale.small">Klein</button>
+            <button type="button" data-s="1" aria-pressed="true" data-i18n="options.hudScale.normal">Normal</button>
+            <button type="button" data-s="1.15" aria-pressed="false" data-i18n="options.hudScale.large">Groß</button>
+          </div>
+        </div>
+      </div>
+      <div class="optRow">
+        <div class="optLabel" data-i18n="options.invertY">Y-Achse invertieren</div>
+        <div class="optControl"><button class="toggle" id="optInvertY" type="button" aria-pressed="false" aria-label="Y-Achse invertieren" data-i18n-aria-label="options.invertY"></button></div>
+      </div>
+      <div class="optRow">
+        <div class="optLabel" data-i18n="options.fullscreen">Vollbild</div>
+        <div class="optControl"><button class="toggle" id="optFullscreen" type="button" aria-pressed="false" aria-label="Vollbild" data-i18n-aria-label="options.fullscreen"></button></div>
+      </div>
+
+      <div class="menuFoot">
+        <span class="hint" data-i18n="options.hint">Esc / Backspace: zurück</span>
+        <button class="ctl" type="button" data-action="back" data-i18n="common.back">Zurück</button>
+      </div>
+    </section>
+
+    <!-- Loadout -->
+    <section class="view" id="view-loadout" data-view="loadout">
+      <div class="sectionTitle" data-i18n="loadout.characters">Charakter</div>
+      <div class="pickGrid" id="charGrid" role="radiogroup" aria-label="Charakterauswahl" data-i18n-aria-label="a11y.charSelect">
+        <button class="pickCard selected" type="button" role="radio" aria-checked="true" data-char="VANTA-7">
+          <span class="pickName">VANTA-7</span><span class="pickType" data-i18n="chars.vanta.subtitle">»Sturmfalke«</span>
+          <span class="pickStat" data-i18n="loadout.charStat.vanta">Tempo · Wespenstich · Rail-Karabiner</span>
+        </button>
+        <button class="pickCard" type="button" role="radio" aria-checked="false" data-char="KORVAX-7">
+          <span class="pickName">KORVAX-7</span><span class="pickType" data-i18n="chars.korvax.subtitle">»Sturmstahl«</span>
+          <span class="pickStat" data-i18n="loadout.charStat.korvax">Panzer · Sturmentladung · Handgelenk-Kanone</span>
+        </button>
+        <button class="pickCard" type="button" role="radio" aria-checked="false" data-char="NYXA-7">
+          <span class="pickName">NYXA-7</span><span class="pickType" data-i18n="chars.nyxa.subtitle">»Komet«</span>
+          <span class="pickStat" data-i18n="loadout.charStat.nyxa">Phasing · Kometenschuss · Doppeltonne</span>
+        </button>
+        <button class="pickCard" type="button" role="radio" aria-checked="false" data-char="VESPER-9">
+          <span class="pickName">VESPER-9</span><span class="pickType" data-i18n="chars.vesper.subtitle">»Glutsprecher«</span>
+          <span class="pickStat" data-i18n="loadout.charStat.vesper">Glut · Glutstoß · SEKTOR-Splitter</span>
+        </button>
+        <button class="pickCard" type="button" role="radio" aria-checked="false" data-char="KIPP">
+          <span class="pickName">KIPP Falter</span><span class="pickType" data-i18n="chars.kipp.subtitle">»Die schnelle Schützin«</span>
+          <span class="pickStat" data-i18n="loadout.charStat.kipp">Tempo · Taktimpuls · Handimpuls-Geber</span>
+        </button>
+        <button class="pickCard" type="button" role="radio" aria-checked="false" data-char="ODRA">
+          <span class="pickName">ODRA Vantil</span><span class="pickType" data-i18n="chars.odra.subtitle">»Die Klangbrecherin«</span>
+          <span class="pickStat" data-i18n="loadout.charStat.odra">Klang · Klangstoß · Stimmgabel-Karabiner</span>
+        </button>
+      </div>
+
+      <div class="sectionTitle" style="margin-top:18px" data-i18n="loadout.primaryWeapon">Primärwaffe</div>
+      <div class="pickGrid" id="weaponGrid" role="radiogroup" aria-label="Waffenauswahl" data-i18n-aria-label="a11y.weaponSelect">
+        <button class="pickCard selected" type="button" role="radio" aria-checked="true" data-weapon="Wespenstich">
+          <span class="pickName">Wespenstich</span><span class="pickType" data-i18n="weapon.wespenstich.label">Koil-Karabiner</span>
+          <span class="pickStat" data-i18n="weapon.wespenstich.cardStat">Schaden 24 · Kadenz hoch · Streuungmittel</span>
+        </button>
+        <button class="pickCard" type="button" role="radio" aria-checked="false" data-weapon="Drossel">
+          <span class="pickName">Drossel</span><span class="pickType" data-i18n="weapon.drossel.label">Schrotlauncher</span>
+          <span class="pickStat" data-i18n="weapon.drossel.cardStat">Schaden 12×8 · Kadenz niedrig · Nahkampf</span>
+        </button>
+        <button class="pickCard" type="button" role="radio" aria-checked="false" data-weapon="Langeder Atempause">
+          <span class="pickName">Langeder Atempause</span><span class="pickType" data-i18n="weapon.langeder.label">Markscheidgewehr</span>
+          <span class="pickStat" data-i18n="weapon.langeder.cardStat">Schaden 90 · Kadenz niedrig · Präzision</span>
+        </button>
+      </div>
+
+      <div class="menuFoot">
+        <span class="hint" data-i18n="loadout.hint">Auswahl gilt sofort — die 3D-Figur folgt der Karte</span>
+        <button class="ctl" type="button" data-action="back" data-i18n="common.back">Zurück</button>
+      </div>
+    </section>
+
+    <!-- Steuerung -->
+    <section class="view" id="view-controls" data-view="controls">
+      <div class="sectionTitle" data-i18n="controls.title">Tastenbelegung</div>
+      <table class="ctrlTable">
+        <tbody>
+          <tr><td data-i18n="controls.move">Bewegung</td><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td></tr>
+          <tr><td data-i18n="controls.dash">Dash / Sprint</td><td><kbd>Shift</kbd></td></tr>
+          <tr><td data-i18n="controls.jump">Springen</td><td><kbd data-i18n="controls.key.space">Leertaste</kbd></td></tr>
+          <tr><td data-i18n="controls.fire">Feuern</td><td><kbd data-i18n="controls.key.mouse1">Maus 1</kbd> / <kbd>F</kbd></td></tr>
+          <tr><td data-i18n="controls.aim">Zielen</td><td><kbd data-i18n="controls.key.mouse2">Maus 2</kbd> <span data-i18n="controls.hold">halten</span> / <kbd>R</kbd></td></tr>
+          <tr><td data-i18n="controls.reload">Nachladen</td><td><kbd>R</kbd></td></tr>
+          <tr><td data-i18n="controls.shield">Schild-Puls</td><td><kbd>Q</kbd></td></tr>
+          <tr><td data-i18n="controls.salve">Wespenstich-Salve</td><td><kbd>E</kbd></td></tr>
+          <tr><td data-i18n="controls.switchChar">Charakter wechseln</td><td><kbd>1</kbd>–<kbd>6</kbd></td></tr>
+          <tr><td data-i18n="controls.scoreboard">Scoreboard</td><td><kbd>Tab</kbd> <span data-i18n="controls.holdParens">(halten)</span></td></tr>
+          <tr><td data-i18n="controls.pause">Pause</td><td><kbd>Esc</kbd></td></tr>
+          <tr><td data-i18n="controls.menu">Menü</td><td><kbd>M</kbd></td></tr>
+          <tr><td data-i18n="controls.camera">Kamera drehen / Zoom</td><td data-i18n="controls.value.dragZoom">Ziehen / Mausrad</td></tr>
+        </tbody>
+      </table>
+      <div class="menuFoot">
+        <span class="hint" data-i18n="controls.hint">Dock-Buttons unten: Schuss / Schaden / Kill / Nachladen</span>
+        <button class="ctl" type="button" data-action="back" data-i18n="common.back">Zurück</button>
+      </div>
+    </section>
+
+    <!-- Beenden -->
+    <section class="view" id="view-quit" data-view="quit">
+      <div class="sectionTitle" data-i18n="quit.title">Sitzung beenden</div>
+      <p class="quitText" data-i18n="quit.text">Wirklich beenden? Der ungesicherte Fortschritt der aktuellen Sitzung geht dabei verloren.</p>
+      <div style="display:flex;gap:9px;justify-content:flex-end">
+        <button class="ctl" type="button" data-action="back" data-i18n="quit.cancel">Abbrechen</button>
+        <button class="ctl primary" type="button" id="btnQuitYes" data-i18n="quit.confirm">Ja, beenden</button>
+      </div>
+    </section>
+
+    <div class="menuFoot" id="menuFootMain">
+      <span class="hint" data-i18n="menu.foot.nav">Pfeiltasten + Enter navigieren</span>
+      <span class="hint" style="text-align:right">Build 0.8.0 · VOIDGL.ITCH.io</span>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ Heldauswahl vor Betreten der Arena
+     Die 3D-Vorschau läuft auf der Viewer-Bühne (#stage) dahinter; diese Ebene ist
+     transparent und lässt Ziehen/Rad zum Viewer durch (pointer-events: none). -->
+<div id="heroSelect" role="dialog" aria-modal="true" aria-label="Heldauswahl" data-i18n-aria-label="a11y.heroSelect" aria-hidden="true">
+  <div class="hsTop">
+    <div class="hsTitle">
+      <small data-i18n="hero.eyebrow">Arena · Figurenwahl</small>
+      <h2><span data-i18n="hero.title">Heldauswahl</span> <span data-i18n="hero.titleSub">· Die Sechs</span></h2>
+    </div>
+    <div class="hsTimer" id="heroTimer" role="timer" aria-label="Zeit bis zum automatischen Start" data-i18n-aria-label="a11y.heroTimer">
+      <div class="hsTimerNum"><span id="heroTimeLeft">15</span><small>s</small></div>
+      <div class="hsTimerInfo"><span data-i18n="hero.autoStart">Automatischer Start</span><div class="hsBar"><i id="heroTimerBar"></i></div></div>
+    </div>
+  </div>
+  <aside class="hsInfo">
+    <div class="hsSub" id="heroSub">–</div>
+    <h3 id="heroName">–</h3>
+    <p id="heroDesc"></p>
+    <dl class="hsStats">
+      <dt data-i18n="hero.weapon">Waffe</dt><dd id="heroWeapon">–</dd>
+      <dt data-i18n="hero.shot">Schuss</dt><dd id="heroShot">–</dd>
+    </dl>
+  </aside>
+  <!-- Waffenauswahl-Fenster (rechts): Startwaffe der Übungsarena; Buttons füllt Spiel/js/hero-select.js -->
+  <aside class="hsWeapons" id="hsWeaponWin" aria-label="Startwaffe wählen" data-i18n-aria-label="a11y.weaponWin">
+    <div class="hsWeaponsHead"><small data-i18n="hero.weaponPick.eyebrow">Waffenauswahl</small><b data-i18n="hero.weaponPick.title">Startwaffe</b></div>
+    <div class="hsWeaponsList" id="hsWeaponList" role="radiogroup" aria-label="Waffe wählen" data-i18n-aria-label="a11y.weaponChoose"></div>
+    <p class="hsWeaponsHint" data-i18n="hero.weaponPick.hint">Gilt für den Start in der Arena</p>
+  </aside>
+  <div class="hsBottom">
+    <div class="hsCards" id="heroCards" role="radiogroup" aria-label="Spielfigur wählen" data-i18n-aria-label="a11y.heroChoose"></div>
+    <div class="hsActions">
+      <span class="hsHint" data-i18n="hero.hint">1–6 oder ← → wählen · ↑ ↓ Waffe · Enter bestätigt · nach Ablauf startet automatisch die markierte Figur · Ziehen dreht die Figur</span>
+      <button class="hsStart" type="button" id="heroStartBtn" data-i18n="hero.startShort">Arena starten ▶</button>
+    </div>
+  </div>
+</div>
+
+<!-- Spiel-Dock -->
+<div class="dock" id="dock">
+  <span class="hint" data-i18n="dock.hint">Esc: Pause · M: Menü · Tab: Scoreboard · F/Klick: Schuss · R: Nachladen · Q/E: Fähigkeiten · 1–6: Charakter</span>
+  <div class="buttons">
+    <button class="ctl primary" id="btnDemoShoot" type="button" title="Schuss abfeuern (F)" data-i18n-title="dock.shoot.title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+      <span data-i18n="dock.shoot">Schuss</span>
+    </button>
+    <button class="ctl" id="btnDemoDamage" type="button" title="Treffer einstecken" data-i18n-title="dock.damage.title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 20 5v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3z"/><path d="M12 8v8M8 12h8"/></svg>
+      <span data-i18n="dock.damage">Schaden</span>
+    </button>
+    <button class="ctl" id="btnDemoKill" type="button" title="Kill in den Feed" data-i18n-title="dock.kill.title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a7 7 0 0 1 7 7c0 2.4-1.2 4.2-3 5.4V19h-8v-3.6C6.2 14.2 5 12.4 5 10a7 7 0 0 1 7-7z"/><circle cx="9.5" cy="10.5" r="1.3"/><circle cx="14.5" cy="10.5" r="1.3"/></svg>
+      <span data-i18n="dock.kill">Kill</span>
+    </button>
+    <button class="ctl" id="btnDemoReload" type="button" title="Nachladen" data-i18n-title="dock.reload.title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>
+      <span data-i18n="dock.reload">Nachladen</span>
+    </button>
+  </div>
+</div>
+
+<!-- ================================================================ Viewer-Chrome (unsichtbar, aber vom Viewer gebraucht) -->
+<div id="loading" class="viewerChrome" data-i18n="viewer.loading">Lade Charaktere …</div>
+<header id="top" class="hud viewerChrome">
+  <div class="brand"><small data-i18n="viewer.brand.sub">Arena-Charaktere · 3D-Viewer</small><h1 data-i18n="viewer.brand.title">Die Sechs</h1></div>
+  <div class="top-actions">
+    <button id="btn-reset" class="tbtn" type="button" data-i18n="viewer.reset">Ansicht zurücksetzen</button>
+    <button id="btn-mute" class="tbtn" type="button" data-i18n="viewer.soundOn">Ton: an</button>
+  </div>
+</header>
+<aside id="info" class="hud viewerChrome">
+  <div class="sub" id="c-sub">–</div>
+  <h2 id="c-name">–</h2>
+  <p id="c-desc"></p>
+  <dl>
+    <dt data-i18n="hero.weapon">Waffe</dt><dd id="c-weapon">–</dd>
+    <dt data-i18n="hero.shot">Schuss</dt><dd id="c-shot">–</dd>
+    <dt data-i18n="viewer.height">Größe</dt><dd id="c-height">–</dd>
+  </dl>
+</aside>
+<aside id="status2" class="hud viewerChrome" aria-live="polite">
+  <div class="row"><span data-i18n="viewer.status">Status</span><b id="st-state" data-i18n="viewer.state.ready">Bereit</b></div>
+  <div class="row"><span data-i18n="hero.shot">Schuss</span><b id="st-shot" class="pulse">–</b></div>
+  <div class="row"><span data-i18n="viewer.reload">Nachladen</span><b id="st-cd" class="hot" data-i18n="viewer.ready">bereit</b></div>
+</aside>
+<div id="actions" class="hud viewerChrome">
+  <button class="abtn" type="button" data-hold="a"><b>◀</b><span>A / ←</span></button>
+  <button class="abtn" type="button" data-act="jump"><b>▲</b><span data-i18n="viewer.key.space">Leertaste</span></button>
+  <button class="abtn" type="button" data-hold="d"><b>▶</b><span>D / →</span></button>
+  <button class="abtn" type="button" data-act="dl"><b>⇤</b><span data-i18n="viewer.action.dodge">Dodge</span></button>
+  <button class="abtn" type="button" data-act="dr"><b>⇥</b><span data-i18n="viewer.action.dodge">Dodge</span></button>
+  <button class="abtn shoot" type="button" data-act="shoot"><b>✦</b><span data-i18n="viewer.action.shoot">Schuss F</span></button>
+  <button class="abtn" type="button" data-act="aim"><b>◎</b><span data-i18n="viewer.action.aim">Zielen R</span></button>
+</div>
+<div id="keys" class="hud viewerChrome">
+  <div class="k"><kbd data-i18n="viewer.drag">Ziehen</kbd> <span data-i18n="viewer.rotate">drehen</span> · <kbd data-i18n="viewer.wheel">Rad</kbd> <span data-i18n="viewer.zoom">zoomen</span></div>
+</div>
+<div id="chips" class="hud viewerChrome" role="tablist" aria-label="Charakterauswahl" data-i18n-aria-label="a11y.charSelect"></div>
+
+<noscript><div style="position:fixed;inset:0;z-index:60;background:#061116;padding:28px;text-align:center;font-size:15px">Für Menü, HUD und die 3D-Arena wird JavaScript benötigt. / JavaScript is required for the menu, HUD and the 3D arena.</div></noscript>
+
+<script src="js/i18n.js"></script>
+<script src="js/fullscreen.js"></script>
+<script src="js/weapons.js"></script>
+<script src="Models/js/vendor/three.min.js"></script>
+<script>
+  if (!window.THREE) {
+    document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"><\/script>');
+  }
+</script>
+<script src="Models/js/registry.js"></script>
+<script src="Models/js/effects.js"></script>
+<script src="Models/js/weapon-models.js"></script>
+<script src="Models/js/chars/kipp.js"></script>
+<script src="Models/js/chars/odra.js"></script>
+<script src="Models/js/chars/vesper.js"></script>
+<script src="Models/js/chars/nyxa.js"></script>
+<script src="Models/js/chars/korvax.js"></script>
+<script src="Models/js/chars/vanta.js"></script>
+<script src="Models/js/ao.js"></script>
+<script src="Models/js/atmos.js"></script>
+<script src="Models/js/viewer.js"></script>
+<script src="Interface/app.js"></script>
+<script src="Spiel/js/hero-select.js"></script>
+<script src="Multiplayer/vendor/mqtt/mqtt.min.js"></script>
+<script src="Multiplayer/js/network.js"></script>
+<script src="Multiplayer/js/lobby.js"></script>
+<script src="Multiplayer/js/lobby-view.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

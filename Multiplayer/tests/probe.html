@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><script src=".tmp-mqtt.min.js"></script><body><script>
+window.probe = (url) => new Promise(resolve => {
+  const started = performance.now();
+  const client = mqtt.connect(url, { clientId: 'nullspur-probe-' + Math.random().toString(16).slice(2), reconnectPeriod: 0, connectTimeout: 10000, keepalive: 60 });
+  const timer = setTimeout(() => { client.end(true); resolve({ url, connected: false, stage: 'timeout', ms: Math.round(performance.now() - started) }); }, 13000);
+  client.on('connect', () => { clearTimeout(timer); const ms = Math.round(performance.now() - started); client.end(true); resolve({ url, connected: true, ms }); });
+  client.on('error', error => { clearTimeout(timer); client.end(true); resolve({ url, connected: false, stage: 'error', error: String(error), ms: Math.round(performance.now() - started) }); });
+  client.on('close', () => { if (!client.connected) { clearTimeout(timer); resolve({ url, connected: false, stage: 'close', ms: Math.round(performance.now() - started) }); } });
+});
+</script></body>

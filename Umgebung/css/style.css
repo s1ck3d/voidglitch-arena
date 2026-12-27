@@ -1,0 +1,123 @@
+/* NULLSPUR · Mondlandschaft — Seitenspezifische Styles.
+   Das HUD (Vitalität, Fadenkreuz, Punkte-Chip, Waffe, Hinweise, Toast,
+   Interaktions-Prompt) kommt im Interface-Design aus
+   ../Spiel/css/hud-interface.css (Klassen .hud-if / .hi-*). Hier stehen nur
+   Layout, Kopfzeile, Netstatus und das Lobby-Overlay. */
+
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#07141a;color:#f3efe2;
+  font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased}
+button,input{font:inherit}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+
+/* ---------------------------------------------------------------- Kopfzeile */
+#mpTop{position:fixed;left:22px;right:22px;top:16px;display:flex;justify-content:space-between;
+  align-items:flex-start;pointer-events:none;z-index:12}
+#mpTop small{display:block;font-size:10px;letter-spacing:.24em;color:var(--hi-teal-l);font-weight:700;
+  text-transform:uppercase;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+#mpTop h1{font-size:22px;margin:4px 0 0;letter-spacing:.08em;text-transform:uppercase;font-weight:800;
+  text-shadow:0 2px 8px rgba(0,0,0,.65)}
+
+/* Outline-Technik wie button.ctl in Interface/style.css: Ebene selbst =
+   Outline-Farbe, innere Fläche als ::before (inset 1px, gleiches Polygon,
+   z-index:-1) — die Outline läuft so auch über die 45°-Schrägen. */
+.netStatus{position:relative;display:flex;align-items:center;gap:9px;padding:8px 13px;background:var(--hi-line);
+  border:0;isolation:isolate;clip-path:var(--hi-clip-btn);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:700;color:var(--hi-text-mid)}
+.netStatus::before{content:"";position:absolute;inset:1px;z-index:-1;background:var(--hi-panel);
+  clip-path:var(--hi-clip-btn);pointer-events:none;transition:background .18s}
+.netStatus i{width:7px;height:7px;border-radius:50%;background:var(--hi-teal-l);box-shadow:0 0 9px var(--hi-teal-l);
+  transition:background .2s,box-shadow .2s}
+.netStatus.offline{background:rgba(255,106,61,.55)}
+.netStatus.offline i{background:var(--hi-coral);box-shadow:0 0 9px var(--hi-coral)}
+.netStatus b{color:var(--hi-teal-l);font-variant-numeric:tabular-nums;letter-spacing:.06em}
+/* Pseudo-Element-Texte sind i18n-fähig: Der Text steht im Attribut data-css
+   (wird von js/i18n.js über data-i18n-css gesetzt), CSS liest ihn per attr(). */
+.netStatus b::before{content:attr(data-css) " ";opacity:.6;font-weight:700}
+.netStatus.offline b{color:var(--hi-coral)}
+
+/* ---------------------------------------------------------------- HUD-Fläche
+   Die Komponenten selbst kommen aus ../Spiel/css/hud-interface.css (#hud.hud-if
+   mit .on-Toggle, identisch zur Arena). Hier nur die Mond-Abweichungen. */
+/* Hinweiszeile ist ausgeblendet — untere HUD-Zeile sitzt wieder nah am unteren
+   Rand, passend zu den übrigen Ecken (16px, wie Interface/hud.css). */
+#hud .vitals{bottom:max(16px,env(safe-area-inset-bottom))}
+#hud .ammoPanel{bottom:max(16px,env(safe-area-inset-bottom))}
+#hud .roundChip #score-text{font-size:17px;color:var(--hi-ivory)}
+#hud #ammoText{color:var(--hi-ivory)}
+
+#playerList{position:absolute;left:max(16px,env(safe-area-inset-left));top:82px;
+  min-width:190px;max-width:min(260px,60vw);padding:10px 12px;
+  background:rgba(7,20,26,.78);border:1px solid var(--hi-line);border-left:3px solid var(--hi-teal-l);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#playerList:empty{display:none}
+#playerList::before{content:attr(data-css);display:block;font-size:10.5px;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--hi-teal-l);font-weight:700;margin-bottom:4px}
+#playerList .playerRow{display:flex;justify-content:space-between;gap:16px;font-size:12px;line-height:1.65;
+  color:var(--hi-text-mid)}
+#playerList .playerRow.self{color:var(--hi-ivory);font-weight:700}
+#playerList .playerRow b{color:var(--hi-teal-l);font-weight:700}
+
+/* ---------------------------------------------------------------- Lobby-/Start-Overlay */
+.overlay{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:20px;
+  background:
+    radial-gradient(ellipse 80% 65% at 50% 42%,rgba(10,38,46,.82) 0%,rgba(4,13,18,.93) 68%),
+    repeating-linear-gradient(0deg,rgba(95,245,225,.025) 0 1px,transparent 1px 4px);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.overlay.hidden{display:none}
+.mpPanel{width:min(540px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:26px 26px 22px;
+  background:linear-gradient(135deg,rgba(9,25,32,.94),rgba(7,20,26,.84));
+  border:1px solid var(--hi-line);border-left:3px solid var(--hi-coral);clip-path:var(--hi-clip-card);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.mpPanel>small{font-size:10px;letter-spacing:.22em;color:var(--hi-teal-l);font-weight:700;text-transform:uppercase}
+.mpPanel h2{font-size:clamp(24px,4vw,30px);margin:6px 0 10px;letter-spacing:.04em;text-transform:uppercase;font-weight:800}
+.mpPanel p{color:var(--hi-text-dim);font-size:13px;line-height:1.6;margin:0 0 10px}
+.overlayButtons{display:flex;flex-wrap:wrap;gap:9px;margin-top:20px}
+/* Outline-Technik wie .ctl in Interface/style.css: Ebene selbst = Outline-Farbe,
+   innere Fläche als ::before (inset 1px, gleiches Polygon, z-index:-1) — die
+   grüne Outline läuft so auch über die beiden 45°-Schrägen. */
+.overlayButtons button{cursor:pointer;font-family:inherit;font-size:12px;font-weight:700;letter-spacing:.1em;
+  text-transform:uppercase;color:#f3efe2;background:rgba(95,245,225,.28);border:0;
+  clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);
+  padding:12px 16px;min-height:44px;position:relative;isolation:isolate;
+  transition:background .18s,transform .12s,box-shadow .18s}
+.overlayButtons button::before{content:"";position:absolute;inset:1px;z-index:-1;background:rgba(8,23,29,.82);
+  clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);
+  pointer-events:none;transition:background .18s}
+.overlayButtons button:hover{background:rgba(95,245,225,.45)}
+.overlayButtons button:hover::before{background:rgba(20,56,64,.9)}
+.overlayButtons button:active{transform:translateY(1px)}
+.overlayButtons button:focus-visible{background:#5ff5e1;outline:2px solid #5ff5e1;outline-offset:-3px}
+.overlayButtons button.primary{background:linear-gradient(120deg,#ff6a3d,#ff8a4a);color:#190b06;
+  box-shadow:0 6px 22px rgba(255,106,61,.32)}
+.overlayButtons button.primary::before{background:linear-gradient(120deg,#ff6a3d,#ff8a4a)}
+.overlayButtons button.primary:hover{background:linear-gradient(120deg,#ff7c52,#ffa062);box-shadow:0 8px 26px rgba(255,106,61,.45)}
+/* Aktiver (fokuslierter) oranger Button: weißer Rand + Innenring (s. Interface/style.css) */
+.overlayButtons button.primary:focus-visible{background:#fff;outline:2px solid #fff;outline-offset:-3px}
+.overlayPlayers{display:grid;gap:6px;margin-top:16px}
+.overlayPlayers .overlayPlayer{display:flex;justify-content:space-between;padding:9px 11px;
+  background:rgba(95,245,225,.05);border:1px solid rgba(95,245,225,.12);font-size:12px;color:rgba(243,239,226,.88)}
+.overlayPlayers .overlayPlayer.self{background:rgba(255,106,61,.08);border-color:rgba(255,106,61,.25)}
+.overlayPlayers .overlayPlayer b{color:#5ff5e1}
+.mpPanel .hint{font-size:10.5px;letter-spacing:.09em;color:rgba(243,239,226,.62);margin:14px 0 0;text-align:left}
+
+/* ---------------------------------------------------------------- Responsive */
+@media(max-width:900px){
+  #hud .topCenter{top:70px}
+  #playerList{top:126px}
+  #toast.hud-if{top:112px}
+}
+@media(max-width:700px){
+  #mpTop{left:12px;right:12px;top:12px}
+  #mpTop h1{font-size:17px}
+  .netStatus{font-size:10px;padding:7px 9px;gap:6px}
+  #hud .vitals{bottom:max(16px,env(safe-area-inset-bottom));width:min(230px,56vw)}
+  #hud .ammoPanel{bottom:max(16px,env(safe-area-inset-bottom));max-width:calc(100vw - 262px)}
+  #playerList{display:none}
+  #interactPrompt.hud-if{bottom:110px;font-size:11px}
+  #toast.hud-if{font-size:11px;top:120px}
+  .mpPanel{padding:20px 16px 16px}
+}

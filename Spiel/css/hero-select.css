@@ -1,0 +1,174 @@
+/* NULLSPUR · Heldauswahl vor Betreten der Arena
+   Gemeinsame Styles für Hauptmenü (index.html) und Arena (Spiel/index.html).
+   Aufbau wie der Charakter-Viewer (Models/index.html): 3D-Bühne frei, links die
+   Infokarte, unten die Figuren-Chips, rechts oben der 15-Sekunden-Timer und
+   darunter das kleine Waffenauswahl-Fenster (Startwaffe). */
+
+#heroSelect {
+  --hs-accent: #5ff5e1; --hs-accent2: #ff8a4a;
+  position: fixed; inset: 0; z-index: 60; display: none; overflow: hidden;
+  color: #f3efe2; pointer-events: none;
+  font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+  /* Transparenter Overlay-Schleier: dunkler, halbtransparenter Verlauf über der 3D-Bühne,
+     damit die Bühne wie hinter getöntem Glas wirkt. Die Alpha-Werte wurden gegenüber der
+     Erstantwort um ca. 8 Punkte gesenkt (Mitte .22 statt .30, 66 % .50 statt .62, Rand .74
+     statt .88; oben .50 statt .62, unten .52 statt .70), damit die Figur heller wirkt, ohne
+     dass Kontrast und Lesbarkeit der Panels darunter leiden – die Panels haben eigene,
+     deckende Hintergründe. Kein Backdrop-Blur: die 3D-Bühne und die Figur bleiben
+     vollständig scharf, der Schleier wirkt nur über Transparenz und Vignette. */
+  background:
+    radial-gradient(ellipse 76% 66% at 50% 44%, rgba(9, 32, 40, .22) 0%, rgba(5, 14, 19, .50) 66%, rgba(2, 7, 10, .74) 100%),
+    linear-gradient(180deg, rgba(4, 11, 15, .50), rgba(3, 9, 12, .12) 30%, rgba(3, 9, 12, .12) 62%, rgba(3, 9, 12, .52));
+  -webkit-font-smoothing: antialiased;
+}
+#heroSelect.open { display: block; animation: hsIn .28s ease; }
+@keyframes hsIn { from { opacity: 0; } to { opacity: 1; } }
+#heroSelect *, #heroSelect *::before, #heroSelect *::after { box-sizing: border-box; }
+
+#heroCanvas {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  touch-action: none; cursor: grab; outline: none; pointer-events: auto;
+  /* Arena-Vorschau: dunkler Petrol-Verlauf hinter der transparenten WebGL-Bühne.
+     Die Stufen wurden deutlich aufgehellt (Mitte #1a4a5a statt #12333e, 44 % #123442
+     statt #0b2430, 76 % #0d2530 statt #071820, Rand #081a23 statt #040d13), damit die
+     Figur vor dem Hintergrund heller und klarer abgehoben wirkt; der Kontrast zu den
+     dunklen Panels bleibt erhalten. Nur die Auswahlfläche, nicht das Spiel. */
+  background:
+    radial-gradient(ellipse 72% 60% at 50% 40%, #1a4a5a 0%, #123442 44%, #0d2530 76%, #081a23 100%);
+}
+#heroCanvas:active { cursor: grabbing; }
+
+/* Kopfzeile: Titel + Timer */
+.hsTop {
+  position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: flex-start;
+  /* rechts Platz für den Vollbild-Button (#btn-fullscreen, 44px + 16px Abstand) lassen */
+  justify-content: space-between; gap: 16px; padding: 20px 76px 0 26px; pointer-events: none;
+}
+.hsTitle small { display: block; font-size: 10.5px; letter-spacing: .28em; text-transform: uppercase; color: var(--hs-accent); font-weight: 700; margin-bottom: 4px; text-shadow: 0 1px 6px rgba(0, 0, 0, .55); }
+.hsTitle h2 { margin: 0; font-size: clamp(20px, 3vw, 28px); letter-spacing: .06em; text-transform: uppercase; font-weight: 800; line-height: 1.05; text-shadow: 0 2px 10px rgba(0, 0, 0, .55); }
+.hsTitle h2 span { color: rgba(243, 239, 226, .78); font-weight: 400; }
+
+.hsTimer {
+  display: flex; align-items: center; gap: 12px; padding: 10px 14px; pointer-events: auto;
+  background: rgba(9, 26, 34, .8); border: 1px solid rgba(95, 245, 225, .34);
+  backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px);
+}
+.hsTimerNum { display: flex; align-items: baseline; gap: 2px; min-width: 62px; justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.hsTimerNum span { font-size: 34px; font-weight: 800; line-height: 1; color: var(--hs-accent); }
+.hsTimerNum small { font-size: 12px; color: rgba(243, 239, 226, .78); }
+.hsTimerInfo { display: flex; flex-direction: column; gap: 6px; font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase; color: rgba(243, 239, 226, .8); }
+.hsBar { width: 150px; height: 4px; background: rgba(95, 245, 225, .24); overflow: hidden; }
+.hsBar i { display: block; height: 100%; background: var(--hs-accent); transform-origin: left center; transform: scaleX(1); box-shadow: 0 0 10px var(--hs-accent); }
+.hsTimer.urgent .hsTimerNum span { color: #ff6a3d; }
+.hsTimer.urgent .hsBar i { background: #ff6a3d; box-shadow: 0 0 10px #ff6a3d; }
+
+/* Infokarte links (wie #info im Viewer) */
+.hsInfo {
+  position: absolute; left: 26px; top: 96px; width: 300px; max-width: calc(100vw - 40px);
+  padding: 16px 16px 14px; pointer-events: auto;
+  background: rgba(9, 26, 34, .8); border: 1px solid rgba(95, 245, 225, .3);
+  border-left: 3px solid var(--hs-accent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .28);
+}
+.hsInfo .hsSub { font-size: 10.5px; letter-spacing: .24em; text-transform: uppercase; color: var(--hs-accent); margin-bottom: 4px; font-weight: 700; }
+.hsInfo h3 { margin: 0 0 10px; font-size: 25px; letter-spacing: .03em; line-height: 1.05; }
+.hsInfo p { margin: 0 0 10px; font-size: 12px; line-height: 1.5; color: rgba(243, 239, 226, .84); }
+.hsStats { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; font-size: 12px; border-top: 1px solid rgba(95, 245, 225, .26); padding-top: 10px; }
+.hsStats dt { color: rgba(243, 239, 226, .64); text-transform: uppercase; letter-spacing: .1em; font-size: 9.5px; padding-top: 2px; }
+.hsStats dd { margin: 0; }
+
+/* Rechts: kleines Waffenauswahl-Fenster (Startwaffe der Übungsarena) */
+.hsWeapons {
+  position: absolute; right: 26px; top: 108px; width: 236px; max-width: calc(100vw - 40px);
+  padding: 12px 12px 10px; pointer-events: auto;
+  background: rgba(9, 26, 34, .8); border: 1px solid rgba(95, 245, 225, .3);
+  border-right: 3px solid #ff8a4a;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .28);
+}
+.hsWeaponsHead { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.hsWeaponsHead small { font-size: 9.5px; letter-spacing: .24em; text-transform: uppercase; color: #ffb38a; font-weight: 700; }
+.hsWeaponsHead b { font-size: 15px; letter-spacing: .06em; text-transform: uppercase; color: #f3efe2; }
+.hsWeaponsList { display: flex; flex-direction: column; gap: 6px; }
+.hsWeapon {
+  --c: #5ff5e1; display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px;
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .12); border-radius: 6px;
+  color: #f3efe2; cursor: pointer; text-align: left; font-family: inherit; transition: .15s;
+}
+.hsWeapon:hover { background: rgba(255, 255, 255, .14); border-color: rgba(95, 245, 225, .34); }
+.hsWeapon:focus-visible { outline: 2px solid var(--c); outline-offset: 1px; }
+.hsWeapon.selected {
+  border-color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent) inset;
+}
+.hsWeaponDot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
+.hsWeaponText { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; flex: 1 1 auto; }
+.hsWeaponText b { font-size: 12px; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hsWeaponText small { font-size: 9.5px; color: rgba(243, 239, 226, .8); }
+.hsWeaponText em { font-style: normal; font-size: 9px; color: rgba(243, 239, 226, .6); margin-top: 1px; }
+.hsWeaponCheck { flex: 0 0 auto; width: 16px; font-size: 12px; font-weight: 800; color: var(--c); opacity: 0; }
+.hsWeapon.selected .hsWeaponCheck { opacity: 1; }
+.hsWeaponsHint { margin: 8px 0 0; font-size: 9px; letter-spacing: .08em; color: rgba(243, 239, 226, .62); }
+
+/* Unten: Figuren-Chips + Start */
+.hsBottom {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column;
+  align-items: center; gap: 10px; padding: 0 16px 18px; pointer-events: none;
+}
+.hsCards {
+  display: flex; gap: 8px; padding: 8px; max-width: calc(100vw - 24px); overflow-x: auto;
+  background: rgba(9, 26, 34, .82); border: 1px solid rgba(95, 245, 225, .3);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); pointer-events: auto;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .28);
+}
+.hsCard {
+  --c: var(--hs-accent); display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 8px;
+  background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .1); border-radius: 8px;
+  color: #f3efe2; cursor: pointer; white-space: nowrap; font-family: inherit; transition: .15s;
+}
+.hsCard:hover { background: rgba(255, 255, 255, .16); border-color: rgba(95, 245, 225, .34); }
+.hsCard:focus-visible { outline: 2px solid var(--hs-accent); outline-offset: 1px; }
+.hsCard.selected {
+  border-color: var(--c); background: color-mix(in srgb, var(--c) 22%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent) inset, 0 6px 22px -10px var(--c);
+}
+.hsCardKey { width: 18px; height: 18px; display: grid; place-items: center; font-size: 10px; color: rgba(243, 239, 226, .8); border: 1px solid rgba(255, 255, 255, .28); border-radius: 4px; }
+.hsCardDot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
+.hsCardText { display: flex; flex-direction: column; line-height: 1.12; text-align: left; }
+.hsCardText b { font-size: 12.5px; letter-spacing: .05em; }
+.hsCardText small { font-size: 10px; color: rgba(243, 239, 226, .8); }
+
+.hsActions { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
+.hsHint { font-size: 10.5px; letter-spacing: .08em; color: rgba(243, 239, 226, .88); text-shadow: 0 1px 5px rgba(0, 0, 0, .92); text-align: center; }
+.hsStart {
+  pointer-events: auto; font: inherit; font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
+  color: #190b06; background: linear-gradient(120deg, #ff6a3d, #ff8a4a); border: 0; padding: 14px 26px; min-height: 48px;
+  cursor: pointer; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  box-shadow: 0 6px 22px rgba(255, 106, 61, .32); transition: background .18s, box-shadow .18s, transform .12s;
+}
+.hsStart:hover { background: linear-gradient(120deg, #ff7c52, #ffa062); box-shadow: 0 8px 26px rgba(255, 106, 61, .45); }
+.hsStart:active { transform: translateY(1px); }
+/* Aktiver oranger Start-Button: weißer Innenring statt TEAL-Außenring – der Außenring
+   (offset 2px) wurde vom clip-path abgeschnitten und war daher kaum sichtbar (s. auch
+   Interface/style.css). */
+.hsStart:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+
+/* Hauptmenü: Dock, Status und HUD treten während der Auswahl zurück */
+body.hero-open .dock, body.hero-open .status { opacity: 0; pointer-events: none; }
+body.hero-open #hud { opacity: 0; visibility: hidden; }
+
+@media (max-width: 900px) {
+  .hsInfo { width: 230px; top: 84px; left: 14px; }
+  .hsInfo p { display: none; }
+  .hsTop { padding: 12px 64px 0 14px; }
+  .hsCardText small { display: none; }
+  .hsWeapons { right: 14px; top: 92px; width: 204px; }
+  .hsWeaponText em { display: none; }
+}
+@media (max-height: 640px) {
+  .hsInfo p { display: none; }
+  .hsInfo { top: 80px; }
+  .hsWeapons { top: 80px; }
+  .hsWeaponText em { display: none; }
+}

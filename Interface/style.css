@@ -1,0 +1,277 @@
+/* =========================================================================
+   SPIEL-INTERFACE — Gemeinsame Basis & Hauptmenü
+   Stilvorlage: Models/Examples/VANTA-7 Sturmfalke (Petrol/Teal/Korall/Ivory)
+   ========================================================================= */
+
+:root{
+  --ink:#07141a;
+  --bg:#061116;
+  --teal:#1f6a72;
+  --teal-l:#5ff5e1;
+  --coral:#ff6a3d;
+  --ivory:#f3efe2;
+  --panel:rgba(7,20,26,.74);
+  --line:rgba(95,245,225,.22);
+  --line-strong:rgba(95,245,225,.45);
+  --text-dim:rgba(243,239,226,.62);
+  --text-mid:rgba(243,239,226,.88);
+  --font:"Avenir Next","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+  --clip-card:polygon(0 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%);
+  --clip-btn:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);
+}
+
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ivory);
+  font-family:var(--font);overflow:hidden;-webkit-font-smoothing:antialiased;overscroll-behavior:none}
+
+button{font-family:inherit}
+
+/* ---------------------------------------------------------------- Demo-Bühne */
+#stage{position:fixed;inset:0;display:block;touch-action:none;cursor:crosshair;outline:none;
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 108%,rgba(31,106,114,.38) 0%,transparent 62%),
+    radial-gradient(ellipse 70% 50% at 50% -12%,rgba(255,106,61,.14) 0%,transparent 55%),
+    linear-gradient(180deg,#04101a 0%,#07141a 52%,#0a2129 100%)}
+#stage::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+  background:
+    repeating-linear-gradient(90deg,transparent 0 79px,rgba(95,245,225,.05) 79px 80px),
+    repeating-linear-gradient(0deg,transparent 0 79px,rgba(95,245,225,.05) 79px 80px);
+  mask-image:radial-gradient(ellipse at 50% 60%,black 30%,transparent 78%);
+  -webkit-mask-image:radial-gradient(ellipse at 50% 60%,black 30%,transparent 78%)}
+#stage::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 46%,transparent 48%,rgba(2,8,11,.55) 100%)}
+.scanlines{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:.35;mix-blend-mode:overlay;
+  background:repeating-linear-gradient(0deg,rgba(255,255,255,.03) 0 1px,transparent 1px 3px)}
+
+/* ---------------------------------------------------------------- Buttons (Vorlage .ctl)
+   Outline-Technik für clip-path-Schrägen: border/outline folgen dem clip-path-Polygon
+   nicht — an den 45°-Ecken fehlt die Umrandung. Deshalb ist die Button-Ebene selbst
+   die Outline-Ebene (background = Outline-Farbe) und die innere Fläche liegt als
+   ::before (inset 1px, eigener Clip mit identischem Polygon, z-index:-1) darüber.
+   So läuft die grüne Outline an allen Kanten durch, auch über den beiden Schrägen. */
+button.ctl{font:inherit;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ivory);
+  background:rgba(95,245,225,.28);border:0;padding:11px 15px;min-height:42px;cursor:pointer;
+  display:inline-flex;align-items:center;gap:8px;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
+  clip-path:var(--clip-btn);position:relative;isolation:isolate;
+  transition:background .18s,color .18s,transform .12s,box-shadow .18s;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button.ctl::before{content:"";position:absolute;inset:1px;z-index:-1;background:rgba(8,23,29,.82);
+  clip-path:var(--clip-btn);pointer-events:none;transition:background .18s}
+button.ctl:hover{background:rgba(95,245,225,.45)}
+button.ctl:hover::before{background:rgba(20,56,64,.9)}
+button.ctl:active{transform:translateY(1px)}
+/* focus-visible: alte outline-offset:2px lag außerhalb und wurde vom clip-path
+   abgeschnitten (unsichtbar). Heller, durchlaufender Rand + Innenring statt dem. */
+button.ctl:focus-visible{background:var(--teal-l);outline:2px solid var(--teal-l);outline-offset:-3px}
+button.ctl svg{width:15px;height:15px;flex:0 0 auto}
+button.ctl.primary{background:linear-gradient(120deg,#ff6a3d,#ff8a4a);color:#190b06;
+  box-shadow:0 6px 22px rgba(255,106,61,.32)}
+button.ctl.primary::before{background:linear-gradient(120deg,#ff6a3d,#ff8a4a)}
+button.ctl.primary:hover{background:linear-gradient(120deg,#ff7c52,#ffa062);box-shadow:0 8px 26px rgba(255,106,61,.45)}
+/* Aktiver (fokuslierter) oranger Button: weißer Rand + weißer Innenring statt des
+   orangen Gradients, damit die Outline auf Orange sichtbar bleibt. Die orange Fläche
+   (::before) und alle nicht-orangen Buttons bleiben unverändert. Höhere Spezifität als
+   button.ctl.primary, damit diese Regel gewinnt. */
+button.ctl.primary:focus-visible{background:#fff;outline:2px solid #fff;outline-offset:-3px}
+button.ctl.ghost{background:rgba(95,245,225,.28)}
+button.ctl.ghost::before{background:rgba(8,23,29,.5)}
+button.ctl[aria-pressed="true"],button.ctl.selected{background:var(--teal-l);color:var(--teal-l)}
+button.ctl[aria-pressed="true"]::before,button.ctl.selected::before{background:rgba(18,60,66,.92)}
+button.ctl:disabled{opacity:.4;cursor:not-allowed;transform:none}
+
+/* ---------------------------------------------------------------- Menü-Overlay */
+#menu{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:20px;
+  visibility:hidden;opacity:0;transition:opacity .32s ease,visibility .32s}
+#menu.open{visibility:visible;opacity:1}
+/* Halbtransparenter Schleier, damit die Tanzszene der Helden hinter dem Menü
+   sichtbar bleibt (früher .82/.93 = praktisch deckend, Bühne unsichtbar).
+   Die Menü-Karte (.menuBox) hat einen eigenen fast deckenden Hintergrund
+   (.92/.78 + Blur) und bleibt dadurch gut lesbar. */
+#menu::before{content:"";position:absolute;inset:0;
+  background:
+    radial-gradient(ellipse 80% 65% at 50% 42%,rgba(10,38,46,.42) 0%,rgba(6,18,24,.68) 55%,rgba(3,10,14,.86) 100%),
+    repeating-linear-gradient(0deg,rgba(95,245,225,.025) 0 1px,transparent 1px 4px)}
+/* In der Loadout-Ansicht wird die 3D-Bühne (#stage) sichtbar: Das Menü-Overlay
+   wird transparent, das Box-Panel wandert nach rechts. So sieht der Spieler die
+   gewählte Figur mit Waffe in 3D, während er die Karten anklickt.
+   Transparater Overlay-Schleier wie in der früheren Fassung (und wie #heroSelect):
+   dunkler, halbtransparenter Verlauf (Mitte .30, Ränder .62–.88) = Vignette-Effekt
+   über der durchscheinenden 3D-Bühne. Kein Backdrop-Blur, damit die Bühne und die
+   Figur vollständig scharf bleiben. */
+body.menu-loadout #menu::before{
+  background:
+    radial-gradient(ellipse 76% 66% at 50% 44%, rgba(9,32,40,.30) 0%, rgba(5,14,19,.62) 66%, rgba(2,7,10,.88) 100%),
+    linear-gradient(180deg, rgba(4,11,15,.62), rgba(3,9,12,.20) 30%, rgba(3,9,12,.20) 62%, rgba(3,9,12,.70)),
+    repeating-linear-gradient(0deg, rgba(95,245,225,.025) 0 1px, transparent 1px 4px);
+}
+/* Loadout-Ansicht: das komplette Spiel-HUD (Leben/Schild, Team/Feind, Hauptziel, Killfeed,
+   Fadenkreuz, Fähigkeiten mit Shift/Q/E-Tasten ...) wird ausgeblendet. Dort zählt nur die
+   3D-Vorschau der Figur und das Loadout-Panel. */
+body.menu-loadout #hud{display:none !important}
+body.menu-loadout #menu{justify-content:flex-end;padding-right:max(20px,env(safe-area-inset-right))}
+body.menu-loadout .menuBox{width:min(440px,calc(100vw - 40px))}
+
+.menuBox{position:relative;width:min(560px,100%);max-height:calc(100vh - 40px);overflow-y:auto;overscroll-behavior:contain;
+  background:linear-gradient(135deg,rgba(9,25,32,.92),rgba(7,20,26,.78));
+  border:1px solid var(--line);border-left:3px solid var(--coral);clip-path:var(--clip-card);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  box-shadow:0 18px 50px rgba(0,0,0,.45);
+  padding:26px 26px 22px;
+  transform:translateY(10px) scale(.985);transition:transform .32s cubic-bezier(.2,.9,.3,1.2)}
+#menu.open .menuBox{transform:none}
+.menuBox::-webkit-scrollbar{width:8px}
+.menuBox::-webkit-scrollbar-thumb{background:rgba(95,245,225,.25);border-radius:4px}
+
+/* Kopfzeile */
+.menuHead{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.menuMark{width:56px;height:56px;flex:0 0 auto;filter:drop-shadow(0 0 10px rgba(95,245,225,.3))}
+.eyebrow{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--teal-l);opacity:.92;font-weight:700}
+.menuTitle{margin:2px 0 0;font-size:clamp(24px,5vw,32px);line-height:1;letter-spacing:.02em;font-weight:800}
+.menuTitle span{font-size:.48em;letter-spacing:.18em;color:var(--coral);font-weight:700;vertical-align:.3em;margin-left:6px}
+
+/* Ansicht-Wechsel */
+.view{display:none;animation:viewIn .28s ease}
+.view.on{display:block}
+@keyframes viewIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+
+/* Hauptnavigation */
+.navList{display:flex;flex-direction:column;gap:9px}
+.navItem{width:100%;justify-content:flex-start;text-align:left;font-size:14px;padding:14px 16px;min-height:50px;
+  letter-spacing:.12em;position:relative;overflow:hidden}
+.navItem .sub{display:block;font-size:10px;font-weight:400;letter-spacing:.08em;color:var(--text-dim);text-transform:none;margin-top:3px}
+.navItem::after{content:"";position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,rgba(95,245,225,.14),transparent);
+  transition:width .25s ease;pointer-events:none}
+.navItem:hover::after{width:100%}
+.navItem.danger:hover{background:rgba(255,106,61,.6);color:#ffd9cb}
+.navItem .keyHint{margin-left:auto;font-size:10px;color:var(--text-dim);border:1px solid rgba(243,239,226,.2);
+  padding:2px 6px;border-radius:2px;letter-spacing:.08em}
+/* Primärer Menüpunkt (orange): Untertitel und Enter-Hinweis dunkel auf Orange, damit sie lesbar bleiben. */
+.navItem.primary .sub{color:rgba(25,11,6,.78)}
+.navItem.primary .keyHint{color:rgba(25,11,6,.82);border-color:rgba(25,11,6,.38)}
+
+/* Untertitel / Abschnitte */
+.sectionTitle{display:flex;align-items:center;gap:10px;margin:4px 0 14px;font-size:11px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--teal-l);font-weight:700}
+.sectionTitle::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+
+/* Optionen */
+.optRow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 2px;
+  border-bottom:1px solid rgba(95,245,225,.1)}
+.optRow:last-of-type{border-bottom:0}
+.optLabel{font-size:12px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--text-mid)}
+.optLabel small{display:block;font-size:10px;font-weight:400;text-transform:none;letter-spacing:.05em;color:var(--text-dim);margin-top:2px}
+.optControl{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+
+input[type=range].slider{-webkit-appearance:none;appearance:none;width:170px;height:4px;background:rgba(95,245,225,.18);
+  border-radius:2px;outline:none;cursor:pointer}
+input[type=range].slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;border-radius:0;
+  background:var(--teal-l);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);box-shadow:0 0 8px rgba(95,245,225,.6);cursor:pointer}
+input[type=range].slider::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:0;background:var(--teal-l);
+  clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);cursor:pointer}
+.sliderVal{font-size:12px;font-weight:700;color:var(--teal-l);min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
+
+.segGroup{display:flex;gap:4px}
+/* Segmente/Toggle/pickCard: gleiche Outline-Technik wie .ctl (s. oben) */
+.segGroup button{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim);
+  background:rgba(95,245,225,.2);border:0;padding:7px 11px;cursor:pointer;position:relative;isolation:isolate;
+  clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);
+  transition:all .15s}
+.segGroup button::before{content:"";position:absolute;inset:1px;z-index:-1;background:rgba(8,23,29,.7);
+  clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);pointer-events:none;transition:all .15s}
+.segGroup button:hover{background:var(--line-strong);color:var(--text-mid)}
+.segGroup button[aria-pressed="true"]{background:var(--teal-l);color:var(--teal-l)}
+.segGroup button[aria-pressed="true"]::before{background:rgba(18,60,66,.95)}
+
+.toggle{position:relative;isolation:isolate;width:46px;height:24px;border:0;background:rgba(95,245,225,.3);
+  cursor:pointer;padding:0;clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);
+  transition:all .2s}
+.toggle::before{content:"";position:absolute;inset:1px;z-index:-1;background:rgba(8,23,29,.8);
+  clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);pointer-events:none;transition:all .2s}
+.toggle::after{content:"";position:absolute;top:3px;left:4px;width:16px;height:16px;background:var(--text-dim);
+  clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);transition:all .2s}
+.toggle[aria-pressed="true"]{background:var(--teal-l)}
+.toggle[aria-pressed="true"]::after{left:24px;background:var(--teal-l);box-shadow:0 0 8px rgba(95,245,225,.7)}
+
+/* Loadout (Waffen/Charakter) */
+.pickGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:6px}
+.pickCard{position:relative;isolation:isolate;text-align:left;padding:13px 13px 11px;cursor:pointer;color:var(--ivory);
+  background:rgba(95,245,225,.26);border:0;clip-path:var(--clip-btn);
+  transition:all .18s;display:flex;flex-direction:column;gap:6px}
+.pickCard::before{content:"";position:absolute;inset:1px;z-index:-1;background:rgba(14,38,48,.82);
+  clip-path:var(--clip-btn);pointer-events:none;transition:all .18s}
+.pickCard:hover{background:var(--line-strong);transform:translateY(-1px)}
+.pickCard:hover::before{background:rgba(24,66,76,.88)}
+.pickCard:focus-visible{background:var(--teal-l);outline:2px solid var(--teal-l);outline-offset:-3px}
+.pickCard.selected{background:var(--teal-l);box-shadow:0 0 18px rgba(95,245,225,.18) inset}
+.pickCard.selected::before{background:rgba(24,78,86,.96)}
+.pickCard .pickName{font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.pickCard .pickType{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--coral);font-weight:700}
+.pickCard .pickStat{font-size:10.5px;color:rgba(243,239,226,.8);letter-spacing:.04em}
+.pickCard.selected::before{content:"";position:absolute;top:8px;right:8px;width:8px;height:8px;background:var(--teal-l);
+  clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);box-shadow:0 0 8px var(--teal-l)}
+.pickCard.locked{opacity:.45;cursor:not-allowed}
+.pickCard.locked .pickType{color:var(--text-dim)}
+
+/* Steuerung */
+.ctrlTable{width:100%;border-collapse:collapse;font-size:12.5px}
+.ctrlTable td{padding:8px 4px;border-bottom:1px solid rgba(95,245,225,.1)}
+.ctrlTable td:first-child{width:42%;color:var(--text-mid)}
+.ctrlTable td:last-child{text-align:right}
+kbd{display:inline-block;font-family:inherit;font-size:10.5px;font-weight:700;letter-spacing:.06em;color:var(--teal-l);
+  border:1px solid rgba(95,245,225,.35);border-bottom-width:2px;border-radius:3px;padding:2px 7px;margin-left:4px;
+  background:rgba(8,23,29,.8);text-transform:uppercase}
+
+/* Fußzeile des Menüs */
+.menuFoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:20px;padding-top:14px;
+  border-top:1px solid rgba(95,245,225,.12)}
+.hint{font-size:10.5px;letter-spacing:.09em;color:var(--text-dim);text-align:center;
+  text-shadow:0 1px 4px rgba(0,0,0,.8);padding:0 6px}
+.menuFoot .hint{text-align:left}
+
+/* Beenden-Bestätigung */
+.quitText{font-size:13.5px;line-height:1.6;color:var(--text-mid);margin:0 0 16px}
+
+/* Statusleiste wie in der Vorlage */
+.status{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));z-index:5;
+  display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:.18em;text-transform:uppercase;
+  padding:7px 11px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  color:rgba(243,239,226,.85);pointer-events:none;transition:color .25s,border-color .25s}
+.status i{width:7px;height:7px;border-radius:50%;background:var(--teal-l);box-shadow:0 0 9px var(--teal-l);
+  transition:background .2s,box-shadow .2s}
+.status.action{color:#ffd9cb;border-color:rgba(255,106,61,.55)}
+.status.action i{background:var(--coral);box-shadow:0 0 11px var(--coral)}
+
+/* Demo-Dock */
+.dock{position:fixed;left:50%;bottom:max(130px,calc(env(safe-area-inset-bottom) + 130px));transform:translateX(-50%);z-index:6;
+  width:min(720px,calc(100vw - 20px));display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+.dock .buttons{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;pointer-events:auto}
+/* Hinweis-Leiste (Tasten-Hilfe) unten im Spiel-Dock ausblenden — für FPS-Spieler Standard.
+   Die Menü-Hinweise (.menuFoot .hint, .hsHint, ctrlTable) bleiben unberührt. */
+.dock .hint{display:none}
+body.menu-open .dock,body.menu-open .status{opacity:0;pointer-events:none;transition:opacity .25s}
+/* Hauptmenü-Bühne (tanzende Helden): über dem Menü liegt grundsätzlich kein HUD.
+   display:none (statt opacity) blendet das HUD auch beim Ansicht-Wechsel sofort aus —
+   keine 0,3-s-Einblend-Animation über der Menü-Bühne. Betrifft alle Menü-Ansichten
+   (Hauptmenü, Optionen, Steuerung, Beenden, Multiplayer, Loadout) inklusive des
+   Vollbild-Buttons (#btn-fullscreen, sonst über allen Overlays). */
+body.menu-open #hud{display:none !important}
+body.menu-open #btn-fullscreen{display:none !important}
+/* Heldenauswahl (#heroSelect): ebenso kein HUD und kein Vollbild-Button —
+   der HUD-Ausweis dort erfolgt über hero-select.css (opacity/visibility),
+   der Vollbild-Button (z-index 200) würde sonst über dem Overlay erscheinen. */
+body.hero-open #btn-fullscreen{display:none !important}
+
+/* Responsive */
+@media (max-width:560px){
+  .menuBox{padding:18px 16px 16px}
+  /* Dock bricht auf schmalen Screens um — über die obere Kante der unteren HUD-Zeile */
+  .dock{bottom:max(150px,calc(env(safe-area-inset-bottom) + 150px))}
+  .menuMark{width:44px;height:44px}
+  .navItem{font-size:13px;padding:12px 14px}
+  input[type=range].slider{width:120px}
+  button.ctl{font-size:11px;padding:10px 11px;min-height:44px;letter-spacing:.06em}
+}
+@media (prefers-reduced-motion:reduce){
+  .view{animation:none}
+  .menuBox{transition:none}
+}

@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VOIDGL.ITCH.io · Asset-Galerie (Mondlandschaft)</title>
+<style>
+  :root { --ink:#07141a; --petrol:#1f6a72; --ivory:#7c8b89; --coral:#ff6a3d; --cyan:#5ff5e1; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--ink); color: var(--ivory); font-family: ui-monospace, "SF Mono", Menlo, monospace; overflow: hidden; }
+  #stage { display:block; width:100vw; height:100vh; }
+  #panel {
+    position: fixed; top: 12px; left: 12px; width: 320px; max-height: calc(100vh - 24px);
+    overflow-y: auto; background: rgba(7,20,26,0.88); border: 1px solid var(--petrol);
+    border-radius: 8px; padding: 12px; font-size: 12px;
+  }
+  #panel h1 { font-size: 14px; color: var(--cyan); letter-spacing: 0.08em; margin-bottom: 4px; }
+  #panel small { color: var(--ivory); opacity: 0.7; }
+  .assetBtn {
+    display:block; width:100%; text-align:left; margin:6px 0; padding:8px 10px;
+    background: rgba(31,106,114,0.15); color: var(--ivory); border: 1px solid var(--petrol);
+    border-radius: 6px; cursor: pointer; font: inherit;
+  }
+  .assetBtn:hover { border-color: var(--cyan); }
+  .assetBtn.active { border-color: var(--coral); color: #fff; }
+  .assetBtn b { color: var(--cyan); }
+  .assetBtn.active b { color: var(--coral); }
+  #info { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--petrol); white-space: pre-wrap; word-break: break-word; }
+  #info h2 { font-size: 13px; color: var(--coral); margin-bottom: 6px; }
+  #hint { position: fixed; bottom: 10px; right: 12px; font-size: 11px; opacity: 0.65; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="panel">
+  <h1>VOIDGL.ITCH.io · ASSET-GALERIE</h1>
+  <small>Prozedurale 3D-Assets für die Mondlandschaft · Three.js r152, lokal</small>
+  <div id="list"></div>
+  <div id="info"><h2>Asset wählen</h2>Links auf ein Asset, um es zu fokussieren; Metadaten und Interaktionsdaten erscheinen hier.</div>
+</div>
+<div id="hint">Ziehen: drehen · Rad: zoomen · Klick auf Asset: fokussieren</div>
+
+<script src="../../Models/js/vendor/three.min.js"></script>
+<script src="../terrain.js"></script>
+<script src="habitat-dome.js"></script>
+<script src="lander.js"></script>
+<script src="rover.js"></script>
+<script src="radar-tower.js"></script>
+<script src="rocks.js"></script>
+<script src="markers.js"></script>
+<script src="manifest.js"></script>
+<script>
+(function () {
+  'use strict';
+  var T = window.THREE;
+  var canvas = document.getElementById('stage');
+  var renderer = new T.WebGLRenderer({ canvas: canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+
+  var scene = new T.Scene();
+  scene.background = new T.Color(0x07141a);
+  scene.fog = new T.FogExp2(0x07141a, 0.009); // wie Umgebung/game.js
+
+  // Licht wie im Spiel: niedrige Sonne, harte Schatten, kalter Füller
+  scene.add(new T.HemisphereLight(0xcfe8ff, 0x16242c, 0.85));
+  var sun = new T.DirectionalLight(0xfff1de, 2.1);
+  sun.position.set(18, 32, 12);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -30;
+  sun.shadow.camera.right = sun.shadow.camera.top = 30;
+  sun.shadow.camera.far = 90;
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.04;
+  scene.add(sun);
+  var fill = new T.DirectionalLight(0x7ad7ff, 0.55);
+  fill.position.set(-14, 10, -18);
+  scene.add(fill);
+
+  // Mondfläche aus terrain.js (gleiche Höhenkarte wie im Spiel)
+  var terrain = window.MoonTerrain.build(T, scene);
+
+  // Assets auf der ebenen Werftplatte platzieren
+  var PLACEMENT = [
+    { id: 'habitat-dome', x: 0, z: 9 },
+    { id: 'lander', x: -9, z: -3 },
+    { id: 'rover', x: 7, z: -5 },
+    { id: 'radar-tower', x: 9.5, z: 6 },
+    { id: 'rocks', x: -12.5, z: 9 },
+    { id: 'markers', x: 0, z: -9.5 }
+  ];
+  var assetGroups = {};
+  for (var i = 0; i < PLACEMENT.length; i++) {
+    var p = PLACEMENT[i];
+    var factory = window.MOON_ASSETS[p.id];
+    if (!factory) continue;
+    var g = factory(T, {});
+    g.position.set(p.x, window.MoonTerrain.heightAt(p.x, p.z), p.z);
+    g.userData.assetId = p.id;
+    scene.add(g);
+    assetGroups[p.id] = g;
+  }
+
+  // --- Kamera: einfache Umrundung (Drag + Rad), Ziel werftplatten-mitte
+  var target = new T.Vector3(0, 2, 0);
+  var theta = 0.6, phi = 1.05, radius = 30;
+  var camera = new T.PerspectiveCamera(55, 1, 0.1, 400);
+  function applyCamera() {
+    camera.position.set(
+      target.x + radius * Math.sin(phi) * Math.sin(theta),
+      target.y + radius * Math.cos(phi),
+      target.z + radius * Math.sin(phi) * Math.cos(theta)
+    );
+    camera.lookAt(target);
+  }
+  var dragging = false, moved = 0, lastX = 0, lastY = 0;
+  canvas.addEventListener('pointerdown', function (e) { dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY; });
+  window.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    var dx = e.clientX - lastX, dy = e.clientY - lastY;
+    moved += Math.abs(dx) + Math.abs(dy);
+    theta -= dx * 0.005;
+    phi = Math.max(0.15, Math.min(1.45, phi - dy * 0.005));
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  window.addEventListener('pointerup', function () { dragging = false; });
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    radius = Math.max(6, Math.min(90, radius * (e.deltaY > 0 ? 1.1 : 0.9)));
+  }, { passive: false });
+
+  // --- Auswahl per Klick (Raycast)
+  var raycaster = new T.Raycaster();
+  var pointer = new T.Vector2();
+  canvas.addEventListener('click', function (e) {
+    if (moved > 6) return; // war ein Drag
+    var rect = canvas.getBoundingClientRect();
+    pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    var hits = raycaster.intersectObjects(Object.values(assetGroups), true);
+    if (hits.length === 0) return;
+    var obj = hits[0].object;
+    while (obj && !obj.userData.assetId) obj = obj.parent;
+    if (obj) selectAsset(obj.userData.assetId, false);
+  });
+
+  // --- UI-Liste aus dem Manifest
+  var listEl = document.getElementById('list');
+  var infoEl = document.getElementById('info');
+  var manifest = window.MOON_ASSET_MANIFEST || [];
+  function selectAsset(id, focus) {
+    var entry = null;
+    for (var m = 0; m < manifest.length; m++) if (manifest[m].id === id) entry = manifest[m];
+    var g = assetGroups[id];
+    var tris = g ? g.userData.tris : '?';
+    var inter = g && g.userData.interaction ? g.userData.interaction : null;
+    infoEl.innerHTML = '';
+    var h = document.createElement('h2');
+    h.textContent = entry ? entry.name : id;
+    infoEl.appendChild(h);
+    var lines = [];
+    lines.push('Datei: ' + (entry ? entry.datei : '?'));
+    lines.push('Dreiecke: ' + tris + (entry && entry.dreiecke ? ' (Manifest: ' + entry.dreiecke + ')' : ''));
+    if (entry) lines.push('Footprint: ' + entry.footprint.join(' × ') + ' · Höhe: ' + entry.höhe);
+    if (inter) {
+      lines.push('Interaktion: ' + inter.kind + (inter.prompt ? ' · „' + inter.prompt + '“' : ''));
+      if (inter.enterPoints && inter.enterPoints.length) lines.push('Einstieg: ' + inter.enterPoints.map(function (p) { return typeof p === 'string' ? p : '(' + p.pos.join(', ') + ') ' + (p.label || ''); }).join(' | '));
+      if (inter.seat) lines.push('Sitz: (' + inter.seat.pos.join(', ') + ') yaw ' + (inter.seat.yaw !== undefined ? inter.seat.yaw.toFixed(2) : '-'));
+      if (inter.exit) lines.push('Ausstieg: (' + inter.exit.pos.join(', ') + ')');
+      if (inter.consoles && inter.consoles.length) lines.push('Konsolen: ' + inter.consoles.map(function (c) { return typeof c === 'string' ? c : c.label + ' (' + c.pos.join(', ') + ')'; }).join(' | '));
+    }
+    if (entry && entry.hinweis) lines.push('Hinweis: ' + entry.hinweis);
+    infoEl.appendChild(document.createTextNode(lines.join('\n')));
+    var btns = listEl.querySelectorAll('.assetBtn');
+    for (var b = 0; b < btns.length; b++) btns[b].classList.toggle('active', btns[b].dataset.id === id);
+    if (focus && g) {
+      target.set(g.position.x, g.position.y + 2, g.position.z);
+      radius = 14;
+    }
+  }
+  for (var m = 0; m < manifest.length; m++) {
+    (function (entry) {
+      var btn = document.createElement('button');
+      btn.className = 'assetBtn';
+      btn.dataset.id = entry.id;
+      btn.innerHTML = '<b>' + entry.name + '</b><br><small>' + entry.dreiecke + ' Dreiecke · ' + entry.footprint.join('×') + ' · Höhe ' + entry.höhe + (entry.update ? ' · update(dt,t)' : ' · statisch') + '</small>';
+      btn.addEventListener('click', function () { selectAsset(entry.id, true); });
+      listEl.appendChild(btn);
+    })(manifest[m]);
+  }
+
+  // --- Renderloop
+  var clock = new T.Clock();
+  function resize() {
+    var w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function animate() {
+    requestAnimationFrame(animate);
+    var dt = clock.getDelta(), t = clock.elapsedTime;
+    if (terrain.update) terrain.update(dt, t);
+    for (var id in assetGroups) {
+      var g = assetGroups[id];
+      if (g.userData.update) g.userData.update(dt, t);
+    }
+    applyCamera();
+    renderer.render(scene, camera);
+  }
+  animate();
+  selectAsset('habitat-dome', false);
+})();
+</script>
+</body>
+</html>

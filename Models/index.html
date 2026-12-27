@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title data-i18n="page.title.viewer">Arena characters · Viewer</title>
+<style>
+  :root {
+    --accent: #35f0c0; --accent2: #ff8a4a;
+    --bg0: #050b0f; --bg1: #0a1820; --panel: rgba(9, 22, 28, .82); --line: rgba(120, 220, 210, .22);
+    --ink: #e9f4f2; --ink-dim: #9db6b8; --ink-faint: #6c8488;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg0); color: var(--ink);
+    font-family: "Segoe UI", "Helvetica Neue", Arial, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  body { background:
+      radial-gradient(1100px 700px at 50% 38%, rgba(28, 74, 82, .55), transparent 60%),
+      radial-gradient(800px 600px at 85% 90%, rgba(255, 110, 60, .10), transparent 65%),
+      radial-gradient(900px 700px at 10% 85%, rgba(40, 160, 150, .12), transparent 60%),
+      linear-gradient(180deg, #071219, #03080b 70%); }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .35;
+    background-image: linear-gradient(rgba(120,220,210,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(120,220,210,.05) 1px, transparent 1px);
+    background-size: 48px 48px; mask-image: radial-gradient(circle at 50% 45%, #000 20%, transparent 78%); -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 20%, transparent 78%); }
+
+  #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: none; }
+  #stage:active { cursor: grabbing; }
+
+  .hud { position: fixed; z-index: 5; pointer-events: none; }
+  .hud > * { pointer-events: auto; }
+
+  /* Kopfzeile */
+  #top { top: 0; left: 0; right: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 22px 0; }
+  .brand { pointer-events: none; }
+  .brand small { display: block; font-size: 11px; letter-spacing: .28em; text-transform: uppercase; color: var(--accent); opacity: .9; margin-bottom: 4px; }
+  .brand h1 { margin: 0; font-size: 22px; letter-spacing: .06em; font-weight: 700; text-transform: uppercase; }
+  .brand h1 span { color: var(--ink-dim); font-weight: 400; }
+  .top-actions { display: flex; gap: 8px; }
+  .tbtn { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 12px; letter-spacing: .06em; cursor: pointer; backdrop-filter: blur(8px); transition: .15s; }
+  .tbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .tbtn.off { color: var(--ink-faint); }
+
+  /* Charakterwahl */
+  #chips { left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; gap: 8px; padding: 8px; max-width: calc(100vw - 24px);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(10px); overflow-x: auto; }
+  .chip { --c: var(--accent); display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 8px; border-radius: 10px; cursor: pointer;
+    background: rgba(255,255,255,.03); border: 1px solid transparent; color: var(--ink); white-space: nowrap; transition: .15s; font-family: inherit; }
+  .chip:hover { background: rgba(255,255,255,.07); }
+  .chip.active { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 35%, transparent) inset, 0 6px 22px -10px var(--c); }
+  .chip-k { width: 18px; height: 18px; border-radius: 5px; font-size: 10px; display: grid; place-items: center; color: var(--ink-faint); border: 1px solid rgba(255,255,255,.12); }
+  .chip-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
+  .chip-t { display: flex; flex-direction: column; line-height: 1.12; text-align: left; }
+  .chip-t b { font-size: 12.5px; letter-spacing: .05em; }
+  .chip-t small { font-size: 10px; color: var(--ink-dim); }
+
+  /* Infokarte */
+  #info { left: 22px; top: 86px; width: 292px; padding: 16px 16px 14px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent);
+    border-radius: 4px 12px 12px 4px; backdrop-filter: blur(10px); }
+  #info .sub { font-size: 11px; letter-spacing: .24em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+  #info h2 { margin: 0 0 10px; font-size: 26px; letter-spacing: .03em; line-height: 1.05; }
+  #info p { margin: 0 0 10px; font-size: 12.5px; line-height: 1.5; color: var(--ink-dim); }
+  #info dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; font-size: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+  #info dt { color: var(--ink-faint); text-transform: uppercase; letter-spacing: .1em; font-size: 10px; padding-top: 2px; }
+  #info dd { margin: 0; color: var(--ink); }
+  #info dd.hot { color: var(--accent2); }
+
+  /* Status */
+  #status { right: 22px; top: 86px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(10px); min-width: 168px; }
+  #status .row { display: flex; justify-content: space-between; gap: 14px; font-size: 12px; padding: 3px 0; }
+  #status .row span:first-child { color: var(--ink-faint); text-transform: uppercase; letter-spacing: .12em; font-size: 10px; padding-top: 2px; }
+  #status .row b { font-weight: 600; color: var(--ink); }
+  #st-cd.hot { color: var(--accent); }
+  #st-shot.pulse { animation: pulse .28s ease-out; }
+  @keyframes pulse { 0% { color: #fff; text-shadow: 0 0 14px var(--accent); transform: scale(1.12); } 100% { color: var(--ink); transform: scale(1); } }
+
+  /* Steuerung */
+  #keys { right: 22px; top: 212px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(10px); font-size: 11.5px; color: var(--ink-dim); display: grid; gap: 5px; }
+  #keys .k { display: flex; align-items: center; gap: 8px; }
+  kbd { display: inline-block; min-width: 22px; text-align: center; padding: 2px 6px; font-size: 10.5px; font-family: inherit; color: var(--ink); background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16); border-bottom-width: 2px; border-radius: 5px; }
+
+  /* Aktionsknöpfe (links unten, auch für Touch) */
+  #actions { left: 50%; transform: translateX(-50%); bottom: 92px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: calc(100vw - 16px); }
+  .abtn { --c: var(--accent); display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 54px; padding: 8px 8px 6px; border-radius: 10px; cursor: pointer;
+    background: var(--panel); border: 1px solid var(--line); color: var(--ink); font-family: inherit; font-size: 10px; letter-spacing: .04em; backdrop-filter: blur(10px); user-select: none; transition: .12s; }
+  .abtn b { font-size: 15px; line-height: 1.1; color: var(--c); }
+  .abtn:hover { border-color: var(--c); }
+  .abtn.down, .abtn:active { background: color-mix(in srgb, var(--c) 22%, transparent); border-color: var(--c); transform: translateY(1px); }
+  .abtn.shoot { --c: var(--accent2); }
+
+  #loading { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(4, 9, 12, .86); color: var(--ink-dim); font-size: 14px; letter-spacing: .1em; text-transform: uppercase; }
+  #loading.hidden { display: none; }
+
+  @media (max-width: 900px) {
+    #info { width: 240px; top: 120px; left: 12px; }
+    #info p { display: none; }
+    #keys { display: none; }
+    #status { right: 12px; top: 120px; min-width: 0; }
+    #top { padding: 12px 12px 0; }
+    .brand h1 { font-size: 17px; }
+  }
+  @media (max-height: 620px) { #info p { display: none; } #keys { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="3D-Ansicht der Arena-Charaktere" data-i18n-aria-label="a11y.heroCanvas"></canvas>
+
+<div id="loading" data-i18n="viewer.loading">Lade Charaktere …</div>
+
+<header id="top" class="hud">
+  <div class="brand">
+    <small data-i18n="viewer.brand.sub">Arena-Charaktere · 3D-Viewer</small>
+    <h1><span data-i18n="viewer.brand.title">Die Sechs</span> <span data-i18n="viewer.brand.tagline">· Figuren &amp; Fähigkeiten</span></h1>
+  </div>
+  <div class="top-actions">
+    <button id="btn-menu" class="tbtn" type="button">← <span data-i18n="common.mainMenu">Hauptmenü</span></button>
+    <button id="btn-arena" class="tbtn primary" type="button" style="background: var(--accent); color: var(--bg0); border-color: var(--accent);" data-i18n="hero.startShort">Arena starten ▶</button>
+    <button id="btn-reset" class="tbtn" type="button" data-i18n="viewer.reset">Ansicht zurücksetzen</button>
+    <button id="btn-mute" class="tbtn" type="button" data-i18n="viewer.soundOn">Ton: an</button>
+  </div>
+</header>
+
+<aside id="info" class="hud">
+  <div class="sub" id="c-sub">–</div>
+  <h2 id="c-name">–</h2>
+  <p id="c-desc"></p>
+  <dl>
+    <dt data-i18n="common.weapon">Waffe</dt><dd id="c-weapon">–</dd>
+    <dt data-i18n="hero.shot">Schuss</dt><dd id="c-shot">–</dd>
+    <dt data-i18n="viewer.height">Größe</dt><dd id="c-height">–</dd>
+  </dl>
+</aside>
+
+<aside id="status" class="hud" aria-live="polite">
+  <div class="row"><span data-i18n="viewer.status">Status</span><b id="st-state" data-i18n="viewer.state.ready">Bereit</b></div>
+  <div class="row"><span data-i18n="hero.shot">Schuss</span><b id="st-shot" class="pulse">–</b></div>
+  <div class="row"><span data-i18n="viewer.reload">Nachladen</span><b id="st-cd" class="hot" data-i18n="viewer.ready">bereit</b></div>
+</aside>
+
+<div id="actions" class="hud">
+  <button class="abtn" type="button" data-hold="a"><b>◀</b>A / ←</button>
+  <button class="abtn" type="button" data-act="jump"><b>▲</b><span data-i18n="viewer.key.space">Leertaste</span></button>
+  <button class="abtn" type="button" data-hold="d"><b>▶</b>D / →</button>
+  <button class="abtn" type="button" data-act="dl"><b>⇤</b><span data-i18n="viewer.action.dodge">Dodge</span></button>
+  <button class="abtn" type="button" data-act="dr"><b>⇥</b><span data-i18n="viewer.action.dodge">Dodge</span></button>
+  <button class="abtn shoot" type="button" data-act="shoot"><b>✦</b><span data-i18n="viewer.action.shoot">Schuss F</span></button>
+  <button class="abtn" type="button" data-act="aim"><b>◎</b><span data-i18n="viewer.action.aim">Zielen R</span></button>
+</div>
+
+<div id="keys" class="hud">
+  <div class="k"><kbd data-i18n="viewer.drag">Ziehen</kbd> <span data-i18n="viewer.rotate">drehen</span> · <kbd data-i18n="viewer.wheel">Rad</kbd> <span data-i18n="viewer.zoom">zoomen</span></div>
+  <div class="k"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span data-i18n="models.keys.walk">laufen</span> · <kbd>Shift</kbd> <span data-i18n="viewer.state.sprint">Sprint</span></div>
+  <div class="k"><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> <span data-i18n="models.keys.forwardBack">vorwärts · rückwärts</span></div>
+  <div class="k"><kbd data-i18n="viewer.key.space">Leertaste</kbd> <span data-i18n="models.keys.jumpDodge">springen · Dodge per ⇤/⇥-Buttons</span></div>
+  <div class="k"><kbd>F</kbd> / <span data-i18n="models.keys.click">Klick</span> <span data-i18n="models.keys.fireAim">schießen · halten zielen</span></div>
+  <div class="k"><kbd>1</kbd>–<kbd>6</kbd> <span data-i18n="models.keys.charsSound">Charakter · Ton</span></div>
+</div>
+
+<div id="chips" class="hud" role="tablist" aria-label="Charakterauswahl" data-i18n-aria-label="a11y.charSelect"></div>
+
+<script src="js/vendor/three.min.js"></script>
+<script>
+  if (!window.THREE) {
+    document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"><\/script>');
+  }
+</script>
+<script src="js/tex-noise.js"></script>
+<script src="js/registry.js"></script>
+<script src="js/effects.js"></script>
+<script src="js/weapon-models.js"></script>
+<script src="js/optimize.js"></script>
+<script src="js/ao.js"></script>
+<script src="js/chars/kipp.js"></script>
+<script src="js/chars/odra.js"></script>
+<script src="js/chars/vesper.js"></script>
+<script src="js/chars/nyxa.js"></script>
+<script src="js/chars/korvax.js"></script>
+<script src="js/chars/vanta.js"></script>
+<script src="js/atmos.js"></script>
+<script src="../js/i18n.js"></script>
+<script src="js/viewer.js"></script>
+<script>
+  // Navigation: Hauptmenü und Arena-Start mit gewählter Figur
+  (function () {
+    let selectedChar = 'odra'; // Default wie im Viewer
+
+    // Beim Laden: Parameter aus URL lesen (z.B. von Hauptmenü)
+    const params = new URLSearchParams(window.location.search);
+    const urlChar = params.get('char');
+    if (urlChar && window.Viewer) {
+      // Warten bis Viewer geladen ist
+      const checkViewer = setInterval(function () {
+        if (window.Viewer && window.Viewer.charIds && window.Viewer.charIds.indexOf(urlChar) >= 0) {
+          clearInterval(checkViewer);
+          window.Viewer.select(urlChar);
+          selectedChar = urlChar;
+        }
+      }, 100);
+      setTimeout(function () { clearInterval(checkViewer); }, 5000);
+    }
+
+    // Auswahl über Chips verfolgen
+    const chips = document.getElementById('chips');
+    if (chips) {
+      chips.addEventListener('click', function (e) {
+        const chip = e.target.closest('.chip');
+        if (chip && chip.dataset.id) {
+          selectedChar = chip.dataset.id;
+        }
+      });
+    }
+
+    // Hauptmenü-Button
+    const btnMenu = document.getElementById('btn-menu');
+    if (btnMenu) {
+      btnMenu.addEventListener('click', function () {
+        window.location.href = '../index.html';
+      });
+    }
+
+    // Arena-Start-Button
+    const btnArena = document.getElementById('btn-arena');
+    if (btnArena) {
+      btnArena.addEventListener('click', function () {
+        window.location.href = '../Spiel/index.html?char=' + encodeURIComponent(selectedChar);
+      });
+    }
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,427 @@
+/* =========================================================================
+   HUD-INTERFACE — übernommen aus Interface/hud.css + Interface/style.css
+   Stil: VANTA-7 (Petrol/Tinte, Teal-Glühen, Koralle, Elfenbein, Clip-Path).
+   Wiederverwendbar für Arena (Spiel/) und Mondlandschaft (Umgebung/).
+
+   Kapselung: Alle Regeln liegen unter .hud-if, damit die bestehenden
+   Seiten-Styles (Spiel/css/style.css, Umgebung/css/style.css) unberührt
+   bleiben. Tokens tragen das Präfix --hi-*, damit sie nicht mit den
+   vorhandenen :root-Variablen (--panel, --line, --teal ...) kollidieren.
+   ========================================================================= */
+
+/* ---------------------------------------------------------------- Tokens */
+.hud-if{
+  --hi-ink:#07141a;
+  --hi-bg:#061116;
+  --hi-teal:#1f6a72;
+  --hi-teal-l:#5ff5e1;
+  --hi-coral:#ff6a3d;
+  --hi-ivory:#f3efe2;
+  --hi-panel:rgba(7,20,26,.74);
+  --hi-line:rgba(95,245,225,.22);
+  --hi-line-strong:rgba(95,245,225,.45);
+  --hi-text-dim:rgba(243,239,226,.62);
+  --hi-text-mid:rgba(243,239,226,.88);
+  --hi-font:"Avenir Next","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+  --hi-clip-card:polygon(0 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%);
+  --hi-clip-btn:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);
+  font-family:var(--hi-font);
+  -webkit-font-smoothing:antialiased;
+}
+.hud-if *,.hud-if *::before,.hud-if *::after{box-sizing:border-box}
+.hud-if kbd{
+  display:inline-block;font-family:inherit;font-size:10.5px;font-weight:700;letter-spacing:.06em;
+  color:var(--hi-teal-l);border:1px solid rgba(95,245,225,.35);border-bottom-width:2px;border-radius:3px;
+  padding:2px 7px;margin-left:4px;background:rgba(8,23,29,.8);text-transform:uppercase;
+}
+
+/* ---------------------------------------------------------------- HUD-Wurzel */
+#hud.hud-if{
+  position:fixed;inset:0;z-index:10;pointer-events:none;
+  opacity:0;visibility:hidden;transition:opacity .3s ease,visibility .3s;
+}
+#hud.hud-if.on{opacity:1;visibility:visible}
+
+/* ---------------------------------------------------------------- Fadenkreuz */
+#crosshair.hi-crosshair{
+  position:fixed;left:50%;top:50%;width:0;height:0;margin:0;z-index:16;pointer-events:none;transform:none;
+  --spread:8px;--ch-col:rgba(243,239,226,.92);
+}
+#crosshair.hi-crosshair .ch{
+  position:absolute;background:var(--ch-col);box-shadow:0 0 4px rgba(0,0,0,.7);
+  transition:transform .06s linear,background .1s;
+}
+#crosshair.hi-crosshair .ch.t,#crosshair.hi-crosshair .ch.b{width:2px;height:9px;left:-1px}
+#crosshair.hi-crosshair .ch.l,#crosshair.hi-crosshair .ch.r{width:9px;height:2px;top:-1px}
+#crosshair.hi-crosshair .ch.t{transform:translateY(calc(-1 * var(--spread) - 9px))}
+#crosshair.hi-crosshair .ch.b{transform:translateY(var(--spread))}
+#crosshair.hi-crosshair .ch.l{transform:translateX(calc(-1 * var(--spread) - 9px))}
+#crosshair.hi-crosshair .ch.r{transform:translateX(var(--spread))}
+#crosshair.hi-crosshair .dot{
+  position:absolute;width:3px;height:3px;left:-1.5px;top:-1.5px;background:var(--hi-teal-l);
+  box-shadow:0 0 6px rgba(95,245,225,.8);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);
+}
+#crosshair.hi-crosshair.aiming{--spread:3px}
+#crosshair.hi-crosshair.target .ch{background:var(--hi-coral);box-shadow:0 0 8px rgba(255,106,61,.85)}
+#crosshair.hi-crosshair.target .dot{background:var(--hi-coral);box-shadow:0 0 8px rgba(255,106,61,.9)}
+
+/* Treffer-Marker */
+.hud-if #hitmarker{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;opacity:0;pointer-events:none}
+.hud-if #hitmarker::before,.hud-if #hitmarker::after{
+  content:"";position:absolute;left:50%;top:50%;width:22px;height:2.5px;
+  background:#fff;margin:-1.25px 0 0 -11px;box-shadow:0 0 5px rgba(255,255,255,.8);
+}
+.hud-if #hitmarker::before{transform:rotate(45deg)}
+.hud-if #hitmarker::after{transform:rotate(-45deg)}
+.hud-if #hitmarker.show{animation:hitPop .22s ease-out}
+.hud-if #hitmarker.kill::before,.hud-if #hitmarker.kill::after{background:var(--hi-coral);box-shadow:0 0 7px rgba(255,106,61,.9)}
+@keyframes hitPop{0%{opacity:1;transform:scale(1.5)}70%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(.85)}}
+
+/* ---------------------------------------------------------------- Schaden: Vignette + Richtung */
+.hud-if #dmgVignette{
+  position:absolute;inset:0;opacity:0;transition:opacity .5s ease;
+  background:radial-gradient(ellipse at 50% 50%,transparent 52%,rgba(255,42,20,.34) 88%,rgba(160,10,5,.55) 100%);
+}
+.hud-if #dmgVignette.flash{animation:dmgFlash .45s ease-out}
+.hud-if #dmgVignette.critical{opacity:1;animation:dmgPulse 1.15s ease-in-out infinite}
+@keyframes dmgFlash{0%{opacity:1}100%{opacity:0}}
+@keyframes dmgPulse{0%,100%{opacity:.55}50%{opacity:1}}
+
+.hud-if #dmgDir{position:absolute;left:50%;top:50%;width:0;height:0}
+.hud-if #dmgDir .arc{
+  position:absolute;left:-110px;top:-110px;width:220px;height:220px;opacity:0;
+  transform:rotate(var(--ang,0deg));transition:opacity .1s linear;
+}
+.hud-if #dmgDir .arc svg{width:100%;height:100%;filter:drop-shadow(0 0 6px rgba(255,106,61,.85))}
+.hud-if #dmgDir .arc.show{animation:dirFade .9s ease-out forwards}
+@keyframes dirFade{0%{opacity:1}60%{opacity:.85}100%{opacity:0}}
+
+/* ---------------------------------------------------------------- Vitalität (unten links) */
+.hud-if .vitals{
+  position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));
+  width:min(300px,42vw);display:flex;flex-direction:column;gap:7px;
+}
+.hud-if .vitalRow{display:flex;align-items:center;gap:9px}
+.hud-if .vitalRow .ico{width:20px;height:20px;flex:0 0 auto}
+.hud-if .vitalRow .ico path,.hud-if .vitalRow .ico rect{stroke:none}
+.hud-if .barWrap{
+  position:relative;flex:1;height:14px;background:rgba(7,20,26,.78);border:1px solid var(--hi-line);
+  clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px);overflow:hidden;
+}
+.hud-if .barWrap .fill{
+  position:absolute;inset:0;transform-origin:left center;
+  transition:transform .25s ease,width .2s ease,background .3s;
+}
+.hud-if .barWrap .fill.hp{background:linear-gradient(90deg,#ff6a3d,#ff8a4a);box-shadow:0 0 12px rgba(255,106,61,.4) inset}
+.hud-if .barWrap .fill.hp.low{background:linear-gradient(90deg,#c92f14,#ff5a2e);animation:hpBlink .8s ease-in-out infinite}
+@keyframes hpBlink{0%,100%{filter:brightness(1)}50%{filter:brightness(1.5)}}
+.hud-if .barWrap .fill.shield{background:linear-gradient(90deg,#1f6a72,#5ff5e1);box-shadow:0 0 12px rgba(95,245,225,.3) inset}
+.hud-if .barWrap .ticks{
+  position:absolute;inset:0;
+  background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(6,17,22,.85) calc(10% - 1px) 10%);
+}
+/* Baseline der HUD-Werte: Leben/Schild 15px ×1,5 = 22,5px; Munition und Kills gleich groß */
+.hud-if .vitalNum{
+  font-size:22.5px;font-weight:800;font-variant-numeric:tabular-nums;min-width:62px;text-align:right;
+  letter-spacing:.04em;text-shadow:0 1px 4px rgba(0,0,0,.8);line-height:1.05;
+}
+.hud-if .vitalNum small{font-size:15px;letter-spacing:.14em;color:var(--hi-text-mid);display:block;text-transform:uppercase;font-weight:700}
+.hud-if .vitalNum.hpNum{color:var(--hi-ivory)}
+.hud-if .vitalNum.hpNum.low{color:var(--hi-coral)}
+.hud-if .vitalNum.shNum{color:var(--hi-teal-l)}
+.hud-if .vitals.exposed .vitalNum.shNum{color:var(--hi-coral)}
+
+/* ---------------------------------------------------------------- Munition / Waffe (unten rechts) */
+.hud-if .ammoPanel{
+  position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;text-align:right;
+}
+.hud-if .weaponName{
+  font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--hi-teal-l);
+  text-shadow:0 1px 4px rgba(0,0,0,.8);
+}
+.hud-if .weaponName .mode{color:var(--hi-coral)}
+.hud-if .ammoLine{display:flex;align-items:baseline;gap:7px;justify-content:flex-end}
+.hud-if .ammoMag{
+  font-size:22.5px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;
+  color:var(--hi-ivory);text-shadow:0 2px 8px rgba(0,0,0,.7);transition:color .2s;
+}
+.hud-if .ammoUnit{font-size:16.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--hi-text-mid)}
+.hud-if .statLine{display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--hi-ivory);text-shadow:0 1px 4px rgba(0,0,0,.8)}
+.hud-if .statLine .tag{font-size:10px;letter-spacing:.16em;text-transform:uppercase;font-weight:700;color:var(--hi-text-mid)}
+.hud-if .ammoReserve{font-size:24px;font-weight:700;color:var(--hi-text-mid);font-variant-numeric:tabular-nums}
+.hud-if .ammoReserve::before{content:"/ ";opacity:.6}
+.hud-if #ammoText{
+  font-size:22.5px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;
+  color:var(--hi-ivory);text-shadow:0 2px 8px rgba(0,0,0,.7);letter-spacing:.02em;
+}
+.hud-if .reloadWrap{
+  width:150px;height:5px;background:rgba(7,20,26,.8);border:1px solid rgba(95,245,225,.25);
+  clip-path:polygon(3px 0,100% 0,100% calc(100% - 3px),calc(100% - 3px) 100%,0 100%,0 3px);
+  opacity:0;transition:opacity .15s;
+}
+.hud-if .reloadWrap.on{opacity:1}
+.hud-if .reloadWrap .reloadFill{height:100%;width:0;background:var(--hi-teal-l);box-shadow:0 0 8px rgba(95,245,225,.7)}
+.hud-if .noAmmoHint{
+  font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--hi-coral);font-weight:700;
+  opacity:0;transition:opacity .2s;
+}
+.hud-if .noAmmoHint.on{opacity:1;animation:hpBlink .7s ease-in-out infinite}
+
+/* ---------------------------------------------------------------- Fähigkeiten (unten Mitte) */
+.hud-if .abilities{
+  position:absolute;left:50%;bottom:max(14px,calc(env(safe-area-inset-bottom) + 14px));transform:translateX(-50%);
+  display:flex;gap:9px;
+}
+/* Outline-Technik wie button.ctl in Interface/style.css: Button-Ebene selbst =
+   Outline-Farbe, innere Fläche als ::before (inset 1px, gleiches Polygon,
+   z-index:-1) — die Outline läuft so auch über die 45°-Schrägen oben links
+   und unten rechts. */
+.hud-if .ability{
+  position:relative;isolation:isolate;width:52px;height:52px;background:var(--hi-line);border:0;
+  clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);
+  display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  transition:background .2s,box-shadow .2s;
+}
+.hud-if .ability::before{content:"";position:absolute;inset:1px;z-index:-1;background:rgba(7,20,26,.8);
+  clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);pointer-events:none}
+.hud-if .ability svg{
+  width:24px;height:24px;stroke:var(--hi-text-mid);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
+  transition:stroke .2s;
+}
+/* Key-Badge sitzt vollständig im Button: top:0 statt top:-8px — der clip-path
+   des Buttons hätte einen über den Randragenden Badge oben abgeschnitten. */
+.hud-if .ability .key{
+  position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:9px;font-weight:700;
+  letter-spacing:.08em;color:var(--hi-teal-l);background:var(--hi-bg);border:1px solid rgba(95,245,225,.3);
+  padding:1px 5px;border-radius:2px;text-transform:uppercase;
+}
+/* inset:1px statt 0: die Cooldown-Abdeckung darf die 1px-Outline-Rand nicht
+   verdecken, sonst fehlt im Cooling-Zustand der Rahmen an den Schrägen. */
+.hud-if .ability .cdCover{
+  position:absolute;inset:1px;background:rgba(4,12,16,.82);transform-origin:bottom;
+  transform:scaleY(var(--cd,0));transition:transform .1s linear;
+}
+.hud-if .ability .cdText{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;
+  font-weight:800;color:var(--hi-teal-l);opacity:0;font-variant-numeric:tabular-nums;
+}
+.hud-if .ability.cooling .cdText{opacity:1}
+.hud-if .ability.ready{background:var(--hi-teal-l);box-shadow:0 0 14px rgba(95,245,225,.22)}
+.hud-if .ability.ready svg{stroke:var(--hi-teal-l)}
+.hud-if .ability.used{animation:abilFlash .4s ease-out}
+@keyframes abilFlash{0%{box-shadow:0 0 22px rgba(255,106,61,.75);background:var(--hi-coral)}100%{box-shadow:0 0 0 transparent;background:var(--hi-line)}}
+
+/* ---------------------------------------------------------------- Runde / Welle / Zeit (oben Mitte) */
+.hud-if .topCenter{
+  position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+}
+.hud-if .roundChip{
+  display:flex;align-items:center;gap:14px;padding:7px 16px;background:var(--hi-panel);
+  border:1px solid var(--hi-line);clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 100%,0 100%);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);white-space:nowrap;
+}
+.hud-if .roundChip .scoreSide{
+  display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;
+  letter-spacing:.04em;
+}
+.hud-if .roundChip .scoreSide.ally{color:var(--hi-teal-l)}
+.hud-if .roundChip .scoreSide.enemy{color:var(--hi-coral)}
+.hud-if .roundChip .scoreSide .tag{font-size:10px;letter-spacing:.16em;text-transform:uppercase;font-weight:700;opacity:.95}
+.hud-if .roundChip .scoreSide.lobby{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--hi-text-mid);font-weight:700}
+.hud-if .roundChip .chipSep{width:1px;height:16px;background:var(--hi-line)}
+.hud-if .roundChip #wave-text{text-transform:uppercase;letter-spacing:.04em}
+.hud-if .roundChip #timer-text{
+  font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.06em;color:var(--hi-ivory);
+}
+.hud-if .roundChip #timer-text.urgent{color:var(--hi-coral);animation:hpBlink .8s ease-in-out infinite}
+
+/* ---------------------------------------------------------------- Scoreboard (Tab) */
+#scoreboard.hud-if{
+  position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;
+  width:min(680px,calc(100vw - 24px));
+  background:linear-gradient(135deg,rgba(9,25,32,.94),rgba(7,20,26,.86));border:1px solid var(--hi-line);
+  border-left:3px solid var(--hi-coral);clip-path:var(--hi-clip-card);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  padding:18px 20px;opacity:0;visibility:hidden;transition:opacity .18s,visibility .18s;
+  box-shadow:0 18px 50px rgba(0,0,0,.5);pointer-events:auto;color:var(--hi-ivory);
+}
+#scoreboard.hud-if.on{opacity:1;visibility:visible}
+.hud-if .sbHead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
+.hud-if .sbHead .t{font-size:13px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--hi-teal-l)}
+.hud-if .sbHead .s{font-size:10px;letter-spacing:.12em;color:var(--hi-text-dim);text-transform:uppercase}
+.hud-if .sbTabs{display:flex;gap:6px;margin-bottom:12px}
+.hud-if .sbTabs button{
+  font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--hi-text-dim);
+  background:rgba(95,245,225,.2);border:0;padding:6px 12px;cursor:pointer;position:relative;isolation:isolate;
+  clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);transition:all .15s;
+}
+.hud-if .sbTabs button::before{content:"";position:absolute;inset:1px;z-index:-1;background:rgba(8,23,29,.7);
+  clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);pointer-events:none;transition:all .15s;
+}
+.hud-if .sbTabs button[aria-pressed="true"]{background:var(--hi-teal-l);color:var(--hi-teal-l)}
+.hud-if .sbTabs button[aria-pressed="true"]::before{background:rgba(18,60,66,.95)}
+.hud-if .sbPane{display:none}
+.hud-if .sbPane.on{display:block}
+.hud-if .sbTable{width:100%;border-collapse:collapse;font-size:12.5px}
+.hud-if .sbTable th{
+  font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--hi-text-dim);text-align:left;
+  padding:6px 8px;border-bottom:1px solid rgba(95,245,225,.2);font-weight:700;
+}
+.hud-if .sbTable th.num,.hud-if .sbTable td.num{text-align:right;font-variant-numeric:tabular-nums}
+.hud-if .sbTable td{padding:8px;border-bottom:1px solid rgba(95,245,225,.08);color:var(--hi-text-mid)}
+.hud-if .sbTable tr.me td{color:var(--hi-teal-l);font-weight:700;background:rgba(95,245,225,.06)}
+.hud-if .sbTable tr.enemy td.name{color:#ffb59d}
+.hud-if .sbTable td.name{font-weight:700;letter-spacing:.04em}
+/* Neutralisiert die alte .sb-row-Grid-Regel aus Spiel/css/style.css (Zeilen sind jetzt <tr>) */
+.hud-if .sbTable tr.sb-row{display:table-row;padding:0;gap:0;border-bottom:0;background:none;font-size:inherit;color:inherit}
+.hud-if .sbTable tr.sb-row.me{background:none}
+
+/* Killfeed (oben rechts) */
+.hud-if #killfeed{
+  position:absolute;right:max(16px,env(safe-area-inset-right));top:max(58px,calc(env(safe-area-inset-top) + 46px));
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:min(360px,70vw);
+}
+.hud-if .kfItem{
+  display:flex;align-items:center;gap:8px;padding:6px 11px;background:rgba(7,20,26,.82);
+  border:1px solid var(--hi-line);border-right:3px solid var(--hi-coral);
+  clip-path:polygon(0 0,100% 0,100% 100%,6px 100%,0 calc(100% - 6px));
+  font-size:11.5px;font-weight:700;letter-spacing:.05em;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  animation:kfIn .25s ease-out;color:var(--hi-ivory);
+}
+.hud-if .kfItem.out{animation:kfOut .3s ease-in forwards}
+@keyframes kfIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+@keyframes kfOut{to{opacity:0;transform:translateX(24px)}}
+.hud-if .kfItem .who{color:var(--hi-teal-l)}
+.hud-if .kfItem .who.enemy{color:var(--hi-coral)}
+.hud-if .kfItem .weapon{color:var(--hi-text-dim);font-weight:400;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}
+.hud-if .kfItem .skull{width:15px;height:15px;flex:0 0 auto}
+.hud-if .kfItem .skull path{fill:var(--hi-ivory)}
+
+/* Ziel-/Objektivanzeige (oben links) */
+.hud-if #objective{
+  position:absolute;left:max(16px,env(safe-area-inset-left));top:max(58px,calc(env(safe-area-inset-top) + 46px));
+  display:flex;flex-direction:column;gap:6px;max-width:min(300px,60vw);
+}
+.hud-if .objItem{
+  padding:8px 12px;background:rgba(7,20,26,.78);border:1px solid var(--hi-line);border-left:3px solid var(--hi-teal-l);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+.hud-if .objItem .t{font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--hi-teal-l);font-weight:700}
+.hud-if .objItem .d{font-size:13px;color:var(--hi-text-mid);margin-top:2px}
+.hud-if .objItem .d b{color:var(--hi-ivory)}
+
+/* Hinweiszeile (unten) — im Spiel ausgeblendet: Tastenhilfe ist für FPS-Spieler Standard.
+   (Menü-/Loadout-Hinweise wie .hsHint bleiben unberührt.) */
+#hud-keys.hudKeys{
+  display:none;
+  position:absolute;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  max-width:calc(100vw - 24px);margin:0;padding:0;background:none;border:0;border-radius:0;
+  text-align:center;white-space:nowrap;
+  font-size:11px;letter-spacing:.05em;color:rgba(243,239,226,.72);text-shadow:0 1px 4px rgba(0,0,0,.85);
+  line-height:1.75;
+}
+#hud-keys.hudKeys kbd{margin:0 2px;font-size:11px;padding:1px 6px;border-bottom-width:1px}
+
+/* ---------------------------------------------------------------- Vollbild-Overlays (Countdown / Endscreen) */
+.hud-if.hi-overlay{
+  position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:20px;
+  background:radial-gradient(ellipse 80% 65% at 50% 45%,rgba(10,38,46,.42) 0%,rgba(3,10,14,.78) 72%);
+  backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none;color:var(--hi-ivory);
+}
+#countdown.hud-if.hi-countdown{
+  font-size:clamp(90px,18vw,170px);font-weight:800;letter-spacing:.04em;line-height:1;
+  color:var(--hi-teal-l);text-shadow:0 0 48px rgba(95,245,225,.65),0 6px 24px rgba(0,0,0,.6);
+  font-variant-numeric:tabular-nums;
+}
+#endscreen.hud-if{pointer-events:auto}
+.hud-if .es-panel{
+  width:min(520px,100%);padding:28px 30px 24px;text-align:center;
+  background:linear-gradient(135deg,rgba(9,25,32,.94),rgba(7,20,26,.86));border:1px solid var(--hi-line);
+  border-left:3px solid var(--hi-coral);clip-path:var(--hi-clip-card);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 18px 50px rgba(0,0,0,.5);
+}
+.hud-if .es-eyebrow{display:block;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--hi-teal-l);font-weight:700;margin-bottom:8px}
+.hud-if #es-title{margin:0 0 20px;font-size:clamp(38px,7vw,56px);letter-spacing:.1em;line-height:1;font-weight:800}
+.hud-if #es-title.win{color:var(--hi-teal-l);text-shadow:0 0 30px rgba(95,245,225,.55)}
+.hud-if #es-title.lose{color:var(--hi-coral);text-shadow:0 0 30px rgba(255,106,61,.55)}
+.hud-if #es-stats{margin-bottom:24px;text-align:left}
+.hud-if .es-row{
+  display:flex;justify-content:space-between;gap:12px;padding:8px 2px;font-size:13px;
+  border-bottom:1px solid rgba(95,245,225,.1);
+}
+.hud-if .es-row span{color:var(--hi-text-dim);letter-spacing:.06em;text-transform:uppercase;font-size:11px;font-weight:700}
+.hud-if .es-row b{color:var(--hi-ivory);font-variant-numeric:tabular-nums}
+.hud-if .es-buttons{display:flex;gap:9px;justify-content:center;flex-wrap:wrap}
+/* Outline-Technik wie .ctl in Interface/style.css: Ebene selbst = Outline-Farbe,
+   innere Fläche als ::before (inset 1px, gleiches Polygon, z-index:-1) — Outline
+   läuft so auch über die 45°-Schrägen des clip-path. */
+.hud-if .hi-btn{
+  font-family:inherit;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--hi-ivory);
+  background:rgba(95,245,225,.28);border:0;padding:12px 16px;min-height:44px;cursor:pointer;
+  position:relative;isolation:isolate;
+  clip-path:var(--hi-clip-btn);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
+  transition:background .18s,color .18s,transform .12s,box-shadow .18s;
+}
+.hud-if .hi-btn::before{content:"";position:absolute;inset:1px;z-index:-1;background:rgba(8,23,29,.82);
+  clip-path:var(--hi-clip-btn);pointer-events:none;transition:background .18s;
+}
+.hud-if .hi-btn:hover{background:var(--hi-line-strong)}
+.hud-if .hi-btn:hover::before{background:rgba(20,56,64,.9)}
+.hud-if .hi-btn:active{transform:translateY(1px)}
+.hud-if .hi-btn:focus-visible{background:var(--hi-teal-l);outline:2px solid var(--hi-teal-l);outline-offset:-3px}
+.hud-if .hi-btn.primary{
+  background:linear-gradient(120deg,#ff6a3d,#ff8a4a);color:#190b06;
+  box-shadow:0 6px 22px rgba(255,106,61,.32);
+}
+.hud-if .hi-btn.primary::before{background:linear-gradient(120deg,#ff6a3d,#ff8a4a)}
+.hud-if .hi-btn.primary:hover{background:linear-gradient(120deg,#ff7c52,#ffa062);box-shadow:0 8px 26px rgba(255,106,61,.45)}
+/* Aktiver (fokuslierter) oranger Button: weißer Rand + Innenring (s. Interface/style.css) */
+.hud-if .hi-btn.primary:focus-visible{background:#fff;outline:2px solid #fff;outline-offset:-3px}
+
+/* ---------------------------------------------------------------- Toast + Interaktions-Prompt (Mondlandschaft) */
+#toast.hud-if{
+  position:fixed;left:50%;top:74px;transform:translateX(-50%);z-index:40;pointer-events:none;
+  max-width:min(640px,calc(100vw - 32px));padding:10px 16px;text-align:center;
+  background:rgba(7,20,26,.92);border:1px solid var(--hi-line-strong);border-left:3px solid var(--hi-teal-l);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);
+  color:var(--hi-ivory);font-size:12px;font-weight:600;letter-spacing:.06em;
+  box-shadow:0 12px 34px rgba(0,0,0,.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s;
+}
+#toast.hud-if.show{opacity:1;visibility:visible}
+#interactPrompt.hud-if{
+  position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:14;pointer-events:none;
+  max-width:calc(100vw - 24px);padding:9px 16px;
+  background:rgba(7,20,26,.86);border:1px solid var(--hi-line-strong);border-left:3px solid var(--hi-coral);
+  clip-path:var(--hi-clip-btn);color:var(--hi-ivory);font-size:12px;font-weight:700;
+  letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  opacity:0;visibility:hidden;transition:opacity .15s,visibility .15s;
+}
+#interactPrompt.hud-if.show{opacity:1;visibility:visible}
+#interactPrompt.hud-if kbd{margin:0 6px 0 0;font-size:10px;padding:2px 6px}
+
+/* ---------------------------------------------------------------- Responsive */
+@media (max-width:1100px){
+  /* Hinweiszeile darf umbrechen und bleibt zwischen Vitalität (links) und Waffe (rechts) */
+  .hud-if .vitals{width:min(240px,42vw)}
+  #hud-keys.hudKeys{white-space:normal;max-width:min(560px,calc(100vw - 540px))}
+}
+@media (max-width:700px){
+  .hud-if .vitals{width:min(220px,52vw);bottom:max(16px,calc(env(safe-area-inset-bottom) + 16px))}
+  .hud-if .ammoPanel{bottom:max(16px,calc(env(safe-area-inset-bottom) + 16px));max-width:calc(100vw - 250px)}
+  .hud-if .abilities{bottom:auto;top:max(12px,env(safe-area-inset-top));left:auto;right:12px;transform:none;flex-direction:column}
+  .hud-if .ability{width:42px;height:42px}
+  .hud-if .ammoMag{font-size:22.5px}
+  .hud-if #killfeed{top:max(120px,calc(env(safe-area-inset-top) + 100px))}
+  #hud-keys.hudKeys{display:none;white-space:normal;font-size:10px;max-width:calc(100vw - 24px)}
+  .hud-if .roundChip{gap:9px;padding:6px 10px}
+  .hud-if .roundChip .scoreSide{font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  .hud-if .barWrap .fill.hp.low,.hud-if .ammoMag.low,.hud-if .noAmmoHint.on,
+  .hud-if .roundChip #timer-text.urgent{animation:none}
+}

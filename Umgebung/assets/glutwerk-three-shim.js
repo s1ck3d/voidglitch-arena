@@ -1,0 +1,49 @@
+// ESM-Shim: die Industrie- und Wüsten-Assets importieren `import * as THREE from 'three'`.
+// Die Seite lädt three.js als UMD (window.THREE). Dieses Modul stellt genau die
+// vom UMD-Objekt bereitgestellten Symbole als eigenen 'three'-Export bereit,
+// damit die ES-Module ohne Import-Map funktionieren.
+const T = window.THREE;
+export const BackSide = T.BackSide;
+export const Box3 = T.Box3;
+export const BoxGeometry = T.BoxGeometry;
+export const BufferAttribute = T.BufferAttribute;
+export const BufferGeometry = T.BufferGeometry;
+export const CanvasTexture = T.CanvasTexture;
+export const CatmullRomCurve3 = T.CatmullRomCurve3;
+export const Color = T.Color;
+export const CubicBezierCurve3 = T.CubicBezierCurve3;
+export const CurvePath = T.CurvePath;
+export const CylinderGeometry = T.CylinderGeometry;
+export const DataTexture = T.DataTexture;
+export const DodecahedronGeometry = T.DodecahedronGeometry;
+export const DoubleSide = T.DoubleSide;
+export const ExtrudeGeometry = T.ExtrudeGeometry;
+export const Float32BufferAttribute = T.Float32BufferAttribute;
+export const Group = T.Group;
+export const InstancedMesh = T.InstancedMesh;
+export const LatheGeometry = T.LatheGeometry;
+export const LineCurve3 = T.LineCurve3;
+export const LinearFilter = T.LinearFilter;
+export const LinearMipmapLinearFilter = T.LinearMipmapLinearFilter;
+export const MathUtils = T.MathUtils;
+export const Matrix4 = T.Matrix4;
+export const Mesh = T.Mesh;
+export const MeshStandardMaterial = T.MeshStandardMaterial;
+export const NearestFilter = T.NearestFilter;
+export const NoColorSpace = T.NoColorSpace;
+export const Object3D = T.Object3D;
+export const PlaneGeometry = T.PlaneGeometry;
+export const QuadraticBezierCurve3 = T.QuadraticBezierCurve3;
+export const Quaternion = T.Quaternion;
+export const RGBAFormat = T.RGBAFormat;
+export const RedFormat = T.RedFormat;
+export const RepeatWrapping = T.RepeatWrapping;
+export const RingGeometry = T.RingGeometry;
+export const SRGBColorSpace = T.SRGBColorSpace;
+export const Shape = T.Shape;
+export const SphereGeometry = T.SphereGeometry;
+export const TorusGeometry = T.TorusGeometry;
+export const TubeGeometry = T.TubeGeometry;
+export const UnsignedByteType = T.UnsignedByteType;
+export const Vector2 = T.Vector2;
+export const Vector3 = T.Vector3;

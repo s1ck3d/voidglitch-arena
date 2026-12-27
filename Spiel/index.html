@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="page.title.arena">VOIDGL.ITCH.io · Wellen-Arena</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/hero-select.css">
+<link rel="stylesheet" href="css/hud-interface.css">
+</head>
+<body>
+
+<canvas id="stage"></canvas>
+
+<!-- Heldauswahl vor Betreten der Arena (3D-Vorschau wie Models/index.html, 15-s-Timer) -->
+<div id="heroSelect" role="dialog" aria-modal="true" aria-label="Heldauswahl" data-i18n-aria-label="a11y.heroSelect" aria-hidden="true">
+  <canvas id="heroCanvas" aria-label="3D-Vorschau der Arena-Charaktere" data-i18n-aria-label="a11y.heroCanvas"></canvas>
+  <div class="hsTop">
+    <div class="hsTitle">
+      <small data-i18n="hero.eyebrow">Arena · Figurenwahl</small>
+      <h2><span data-i18n="hero.title">Heldauswahl</span> <span data-i18n="hero.titleSub">· Die Sechs</span></h2>
+    </div>
+    <div class="hsTimer" id="heroTimer" role="timer" aria-label="Zeit bis zum automatischen Start" data-i18n-aria-label="a11y.heroTimer">
+      <div class="hsTimerNum"><span id="heroTimeLeft">15</span><small>s</small></div>
+      <div class="hsTimerInfo"><span data-i18n="hero.autoStart">Automatischer Start</span><div class="hsBar"><i id="heroTimerBar"></i></div></div>
+    </div>
+  </div>
+  <aside class="hsInfo">
+    <div class="hsSub" id="heroSub">–</div>
+    <h3 id="heroName">–</h3>
+    <p id="heroDesc"></p>
+    <dl class="hsStats">
+      <dt data-i18n="hero.weapon">Waffe</dt><dd id="heroWeapon">–</dd>
+      <dt data-i18n="hero.shot">Schuss</dt><dd id="heroShot">–</dd>
+    </dl>
+  </aside>
+  <!-- Waffenauswahl-Fenster (rechts): Startwaffe der Übungsarena; Buttons füllt Spiel/js/hero-select.js -->
+  <aside class="hsWeapons" id="hsWeaponWin" aria-label="Startwaffe wählen" data-i18n-aria-label="a11y.weaponWin">
+    <div class="hsWeaponsHead"><small data-i18n="hero.weaponPick.eyebrow">Waffenauswahl</small><b data-i18n="hero.weaponPick.title">Startwaffe</b></div>
+    <div class="hsWeaponsList" id="hsWeaponList" role="radiogroup" aria-label="Waffe wählen" data-i18n-aria-label="a11y.weaponChoose"></div>
+    <p class="hsWeaponsHint" data-i18n="hero.weaponPick.hint">Gilt für den Start in der Arena</p>
+  </aside>
+  <div class="hsBottom">
+    <div class="hsCards" id="heroCards" role="radiogroup" aria-label="Spielfigur wählen" data-i18n-aria-label="a11y.heroChoose"></div>
+    <div class="hsActions">
+      <span class="hsHint" data-i18n="hero.hint">1–6 oder ← → wählen · ↑ ↓ Waffe · Enter bestätigt · nach Ablauf startet automatisch die markierte Figur · Ziehen dreht die Figur</span>
+      <button class="hsStart" type="button" id="heroStartBtn" data-i18n="hero.startShort">Arena starten ▶</button>
+    </div>
+  </div>
+</div>
+
+<!-- HUD im Interface-Design (übernommen aus Interface/index.html + Interface/hud.css) -->
+<div id="hud" class="hud-if" style="display:none" aria-hidden="true">
+
+  <!-- Schaden: Vignette + Richtungsanzeige -->
+  <div id="dmgVignette" aria-hidden="true"></div>
+  <div id="dmgDir" aria-hidden="true">
+    <div class="arc" id="dmgArc">
+      <svg viewBox="0 0 220 220">
+        <path d="M62 44 A96 96 0 0 1 158 44" fill="none" stroke="#ff6a3d" stroke-width="7" stroke-linecap="round"/>
+        <path d="M76 56 A78 78 0 0 1 144 56" fill="none" stroke="rgba(255,106,61,.45)" stroke-width="4" stroke-linecap="round"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Fadenkreuz + Treffermarker -->
+  <div id="crosshair" class="hi-crosshair" aria-hidden="true">
+    <div class="ch t"></div><div class="ch b"></div><div class="ch l"></div><div class="ch r"></div>
+    <div class="dot"></div>
+  </div>
+  <div id="hitmarker" aria-hidden="true"></div>
+
+  <!-- Vitalität unten links -->
+  <div class="vitals" id="vitals">
+    <div class="vitalRow">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 4 13.5C1.6 11.3 1.8 7.4 4.6 5.6 6.9 4.1 10 4.8 12 7c2-2.2 5.1-2.9 7.4-1.4 2.8 1.8 3 5.7.6 7.9L12 21z" fill="#ff6a3d"/></svg>
+      <div class="barWrap"><div class="fill hp" id="health-fill"></div><div class="ticks"></div></div>
+      <div class="vitalNum hpNum" id="health-num"><span id="health-text">100 / 100</span><small data-i18n="hud.health">Leben</small></div>
+    </div>
+    <div class="vitalRow">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3z" fill="#1f6a72" stroke="#5ff5e1" stroke-width="1.4"/></svg>
+      <div class="barWrap"><div class="fill shield" id="shield-fill"></div><div class="ticks"></div></div>
+      <div class="vitalNum shNum" id="shield-num"><span id="shield-text">50 / 50</span><small data-i18n="hud.shield">Schild</small></div>
+    </div>
+  </div>
+
+  <!-- Waffe / Kills / Gegner unten rechts -->
+  <div class="ammoPanel">
+    <div class="weaponName"><span id="weapon-text" data-i18n="common.weapon">Waffe</span></div>
+    <div class="ammoLine"><span id="ammo-text" class="ammoMag">20 / 20</span><span class="ammoUnit" data-i18n="hud.ammo">Munition</span></div>
+    <div class="ammoLine"><span id="kills-text" class="ammoMag">0</span><span class="ammoUnit" data-i18n="hud.kills">Kills</span></div>
+    <div class="statLine"><span class="tag" data-i18n="hud.enemies">Gegner</span><span id="bots-text">0 Bots</span></div>
+  </div>
+
+  <!-- Oben Mitte: Welle + Zeit + Punkte -->
+  <div class="topCenter">
+    <div class="roundChip">
+      <div class="scoreSide ally"><span id="wave-text">Welle 1 / 5</span></div>
+      <span id="timer-text">0:00</span>
+      <div class="scoreSide enemy"><span class="tag" data-i18n="hud.score">Punkte</span><span id="score-text">0</span></div>
+    </div>
+  </div>
+
+  <!-- Ziel oben links -->
+  <div id="objective">
+    <div class="objItem">
+      <div class="t" id="obj-title">Hauptziel</div>
+      <div class="d" id="obj-detail">Alle Gegner ausschalten</div>
+    </div>
+  </div>
+
+  <!-- Killfeed oben rechts -->
+  <div id="killfeed" aria-live="polite"></div>
+
+  <!-- Hinweise unten -->
+  <div id="hud-keys" class="hudKeys">
+    <kbd>WASD</kbd> <span data-i18n="controls.move">Laufen</span> · <kbd data-i18n="hud.keyMouse">Maus</kbd> <span data-i18n="controls.aim">Zielen</span> · <kbd data-i18n="hud.keyClick">Klick</kbd> <span data-i18n="controls.fire">Schießen</span> · <kbd>F</kbd> <span data-i18n="hud.taunt">Taunt-Tanz (3 s)</span> ·<br>
+    <kbd>Shift</kbd> <span data-i18n="hud.sprint">Sprint</span> · <kbd data-i18n="controls.key.space">Leertaste</kbd> <span data-i18n="controls.jump">Springen</span> · <kbd>A</kbd><kbd>A</kbd>/<kbd>D</kbd><kbd>D</kbd> <span data-i18n="hud.dodge">Dodge (doppelt tippen)</span> · <kbd>Tab</kbd> <span data-i18n="controls.scoreboard">Scoreboard</span>
+  </div>
+</div>
+
+<!-- Countdown -->
+<div id="countdown" class="hud-if hi-overlay hi-countdown" style="display:none" aria-live="polite"></div>
+
+<!-- Pause-Overlay -->
+<div id="pauseOverlay" class="hud-if hi-overlay" role="dialog" aria-modal="true" aria-label="Pause" data-i18n-aria-label="a11y.pause" style="display:none;pointer-events:auto">
+  <div class="es-panel">
+    <small class="es-eyebrow" data-i18n="arena.pause.eyebrow">Arena · Einsatz angehalten</small>
+    <h1 id="pause-title" data-i18n="pause.title">PAUSE</h1>
+    <div class="es-buttons">
+      <button id="btn-pause-resume" class="hi-btn primary" type="button" data-i18n="pause.resume">FORTSETZEN</button>
+      <button id="btn-pause-menu" class="hi-btn" type="button" data-i18n="common.mainMenu">HAUPTMENÜ</button>
+    </div>
+  </div>
+</div>
+
+<!-- Scoreboard (Tab halten) -->
+<div id="scoreboard" class="hud-if" style="display:none" role="dialog" aria-label="Scoreboard" data-i18n-aria-label="a11y.scoreboard">
+  <div class="sbHead">
+    <span class="t" id="sb-title">Arena · Welle 1 / 5</span>
+    <span class="s" data-i18n="sb.holdTab">Tab halten zum Anzeigen</span>
+  </div>
+  <div class="sbTabs">
+    <button type="button" data-pane="scores" aria-pressed="true" data-i18n="sb.tab.scores">Punkte</button>
+    <button type="button" data-pane="time" aria-pressed="false" data-i18n="sb.tab.time">Zeit</button>
+  </div>
+  <div class="sbPane on" data-pane="scores">
+    <table class="sbTable">
+      <thead><tr><th data-i18n="sb.col.player">Spieler</th><th class="num" data-i18n="sb.col.kills">Kills</th><th class="num" data-i18n="sb.col.deaths">Tode</th><th class="num" data-i18n="sb.col.points">Punkte</th></tr></thead>
+      <tbody id="sb-rows"></tbody>
+    </table>
+  </div>
+  <div class="sbPane" data-pane="time">
+    <table class="sbTable">
+      <thead><tr><th data-i18n="sb.time.event">Ereignis</th><th class="num" data-i18n="sb.time.value">Wert</th><th class="num" data-i18n="sb.time.status">Status</th></tr></thead>
+      <tbody id="sb-time-rows"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Endscreen -->
+<div id="endscreen" class="hud-if hi-overlay" style="display:none">
+  <div class="es-panel">
+    <small class="es-eyebrow" data-i18n="arena.end.eyebrow">Arena · Einsatz beendet</small>
+    <h1 id="es-title">–</h1>
+    <div id="es-stats"></div>
+    <div class="es-buttons">
+      <button id="btn-rematch" class="hi-btn primary" data-i18n="arena.end.rematch">NOCHMAL</button>
+      <button id="btn-menu" class="hi-btn" data-i18n="common.mainMenu">HAUPTMENÜ</button>
+    </div>
+  </div>
+</div>
+
+<!-- Skripte laden (Reihenfolge wichtig) -->
+<script src="../js/i18n.js"></script>
+<script src="../js/fullscreen.js"></script>
+<script src="../Models/js/vendor/three.min.js"></script>
+<script src="../Models/js/tex-noise.js"></script>
+<script src="../Models/js/registry.js"></script>
+<script src="../Models/js/effects.js"></script>
+<script src="../Models/js/weapon-models.js"></script>
+<script src="../Models/js/optimize.js"></script>
+<script src="../Models/js/chars/kipp.js"></script>
+<script src="../Models/js/chars/odra.js"></script>
+<script src="../Models/js/chars/vesper.js"></script>
+<script src="../Models/js/chars/nyxa.js"></script>
+<script src="../Models/js/chars/korvax.js"></script>
+<script src="../Models/js/chars/vanta.js"></script>
+
+<script src="../js/weapons.js"></script>
+<script src="js/config.js"></script>
+<script src="../js/jump.js"></script>
+<script src="js/arena.js"></script>
+<script src="js/lod.js"></script>
+<script src="js/bloom.js"></script>
+<script src="../Models/js/ao.js"></script>
+<script src="../Models/js/atmos.js"></script>
+<script src="js/fighter.js"></script>
+<script src="js/bots.js"></script>
+<script src="js/projectiles.js"></script>
+<script src="js/input.js"></script>
+<script src="js/hud-interface.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/match.js"></script>
+<script src="js/hero-viewer.js"></script>
+<script src="js/hero-select.js"></script>
+<script src="js/game.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 590 144" role="img" aria-labelledby="title desc" fill="#07141a">
+  <title id="title">VOIDGL.ITCH.io – einfarbig</title>
+  <desc id="desc">Ein versetzter orbitaler Ring mit Ausweichspur neben dem Schriftzug VOIDGL.ITCH.io.</desc>
+  <g transform="translate(24 24)">
+    <path d="m12 45 7-23 13-10h36l17 17H69l-6-6H37l-9 7-5 15Z"/>
+    <path transform="rotate(180 48 48)" d="m12 45 7-23 13-10h36l17 17H69l-6-6H37l-9 7-5 15Z"/>
+    <path d="M27 52h15l7-10h21l-5 7H53l-7 10H22Z"/>
+  </g>
+  <g transform="matrix(1 0 -.18 1 155 34)">
+    <text x="0" y="46" font-family="system-ui, sans-serif" font-size="44" font-weight="800" letter-spacing="1">VOIDGL.ITCH.io</text>
+  </g>
+  <path d="M149 105h17l-5 7h-17Z"/>
+  <text x="176" y="114" font-family="system-ui, sans-serif" font-size="15" font-weight="750" letter-spacing="3.3">ARENA</text>
+</svg>

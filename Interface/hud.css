@@ -1,0 +1,202 @@
+/* =========================================================================
+   HUD — First-Person-Shooter im VANTA-7-Stil (Petrol/Teal/Korall/Ivory)
+   ========================================================================= */
+
+#hud{position:fixed;inset:0;z-index:10;pointer-events:none;font-family:var(--font);
+  opacity:0;visibility:hidden;transition:opacity .3s ease,visibility .3s}
+#hud.on{opacity:1;visibility:visible}
+#hud *{box-sizing:border-box}
+
+/* ---------------------------------------------------------------- Fadenkreuz */
+#crosshair{position:absolute;left:50%;top:50%;width:0;height:0;--spread:8px;--ch-col:rgba(243,239,226,.92)}
+#crosshair .ch{position:absolute;background:var(--ch-col);box-shadow:0 0 4px rgba(0,0,0,.7);transition:transform .06s linear}
+#crosshair .ch.t,#crosshair .ch.b{width:2px;height:9px;left:-1px}
+#crosshair .ch.l,#crosshair .ch.r{width:9px;height:2px;top:-1px}
+#crosshair .ch.t{transform:translateY(calc(-1 * var(--spread) - 9px))}
+#crosshair .ch.b{transform:translateY(var(--spread))}
+#crosshair .ch.l{transform:translateX(calc(-1 * var(--spread) - 9px))}
+#crosshair .ch.r{transform:translateX(var(--spread))}
+#crosshair .dot{position:absolute;width:3px;height:3px;left:-1.5px;top:-1.5px;background:var(--teal-l);
+  box-shadow:0 0 6px rgba(95,245,225,.8);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+/* Treffer-Marker */
+#hitmarker{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;opacity:0}
+#hitmarker::before,#hitmarker::after{content:"";position:absolute;left:50%;top:50%;width:22px;height:2.5px;
+  background:#fff;margin:-1.25px 0 0 -11px;box-shadow:0 0 5px rgba(255,255,255,.8)}
+#hitmarker::before{transform:rotate(45deg)}
+#hitmarker::after{transform:rotate(-45deg)}
+#hitmarker.show{animation:hitPop .22s ease-out}
+#hitmarker.kill::before,#hitmarker.kill::after{background:var(--coral);box-shadow:0 0 7px rgba(255,106,61,.9)}
+@keyframes hitPop{0%{opacity:1;transform:scale(1.5)}70%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(.85)}}
+
+/* ---------------------------------------------------------------- Schaden: Vignette + Richtung */
+#dmgVignette{position:absolute;inset:0;opacity:0;transition:opacity .5s ease;
+  background:radial-gradient(ellipse at 50% 50%,transparent 52%,rgba(255,42,20,.34) 88%,rgba(160,10,5,.55) 100%)}
+#dmgVignette.flash{animation:dmgFlash .45s ease-out}
+#dmgVignette.critical{opacity:1;animation:dmgPulse 1.15s ease-in-out infinite}
+@keyframes dmgFlash{0%{opacity:1}100%{opacity:0}}
+@keyframes dmgPulse{0%,100%{opacity:.55}50%{opacity:1}}
+
+#dmgDir{position:absolute;left:50%;top:50%;width:0;height:0}
+#dmgDir .arc{position:absolute;left:-110px;top:-110px;width:220px;height:220px;opacity:0;
+  transform:rotate(var(--ang,0deg));transition:opacity .1s linear}
+#dmgDir .arc svg{width:100%;height:100%;filter:drop-shadow(0 0 6px rgba(255,106,61,.85))}
+#dmgDir .arc.show{animation:dirFade .9s ease-out forwards}
+@keyframes dirFade{0%{opacity:1}60%{opacity:.85}100%{opacity:0}}
+
+/* ---------------------------------------------------------------- Vitalität (unten links) */
+.vitals{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));
+  width:min(300px,42vw);display:flex;flex-direction:column;gap:7px}
+.vitalRow{display:flex;align-items:center;gap:9px}
+.vitalRow .ico{width:20px;height:20px;flex:0 0 auto}
+.vitalRow .ico path,.vitalRow .ico rect{stroke:none}
+.barWrap{position:relative;flex:1;height:14px;background:rgba(7,20,26,.78);border:1px solid var(--line);
+  clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px);overflow:hidden}
+.barWrap .fill{position:absolute;inset:0;transform-origin:left center;transition:transform .25s ease,background .3s}
+.barWrap .ticks{position:absolute;inset:0;
+  background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(6,17,22,.85) calc(10% - 1px) 10%)}
+#hpFill{background:linear-gradient(90deg,#ff6a3d,#ff8a4a);box-shadow:0 0 12px rgba(255,106,61,.4) inset}
+#hpFill.low{background:linear-gradient(90deg,#c92f14,#ff5a2e);animation:hpBlink .8s ease-in-out infinite}
+@keyframes hpBlink{0%,100%{filter:brightness(1)}50%{filter:brightness(1.5)}}
+#shFill{background:linear-gradient(90deg,#1f6a72,#5ff5e1);box-shadow:0 0 12px rgba(95,245,225,.3) inset}
+/* Baseline der HUD-Werte: Leben/Schild 15px ×1,5 = 22,5px; Munition und Kills gleich groß */
+.vitalNum{font-size:22.5px;font-weight:800;font-variant-numeric:tabular-nums;min-width:62px;text-align:right;
+  letter-spacing:.04em;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+.vitalNum small{font-size:15px;letter-spacing:.14em;color:var(--text-mid);display:block;text-transform:uppercase;font-weight:700}
+#hpNum{color:var(--ivory)} #hpNum.low{color:var(--coral)}
+#shNum{color:var(--teal-l)}
+.vitals.exposed #shNum{color:var(--coral)}
+
+/* ---------------------------------------------------------------- Munition (unten rechts) */
+.ammoPanel{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;text-align:right}
+.weaponName{font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--teal-l);
+  text-shadow:0 1px 4px rgba(0,0,0,.8)}
+.weaponName .mode{color:var(--coral)}
+.ammoLine{display:flex;align-items:baseline;gap:7px}
+#ammoMag{font-size:22.5px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;
+  color:var(--ivory);text-shadow:0 2px 8px rgba(0,0,0,.7);transition:color .2s}
+#ammoMag.low{color:var(--coral);animation:hpBlink .7s ease-in-out infinite}
+#ammoReserve{font-size:24px;font-weight:700;color:var(--text-mid);font-variant-numeric:tabular-nums}
+#ammoReserve::before{content:"/ ";opacity:.6}
+.reloadWrap{width:150px;height:5px;background:rgba(7,20,26,.8);border:1px solid rgba(95,245,225,.25);
+  clip-path:polygon(3px 0,100% 0,100% calc(100% - 3px),calc(100% - 3px) 100%,0 100%,0 3px);
+  opacity:0;transition:opacity .15s}
+.reloadWrap.on{opacity:1}
+#reloadFill{height:100%;width:0;background:var(--teal-l);box-shadow:0 0 8px rgba(95,245,225,.7)}
+.reloadWrap.on #reloadFill{animation:reloadSweep 2s linear forwards}
+@keyframes reloadSweep{from{width:0}to{width:100%}}
+.noAmmoHint{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--coral);font-weight:700;
+  opacity:0;transition:opacity .2s}
+.noAmmoHint.on{opacity:1;animation:hpBlink .7s ease-in-out infinite}
+
+/* ---------------------------------------------------------------- Fähigkeiten (unten Mitte) */
+.abilities{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  display:flex;gap:9px}
+/* Outline-Technik wie button.ctl in style.css: Button-/Feld-Ebene = Outline-Farbe,
+   innere Fläche als ::before (inset 1px, gleiches Polygon) — Outline läuft so auch
+   über die 45°-Schrägen. */
+.ability{position:relative;isolation:isolate;width:52px;height:52px;background:var(--line);border:0;
+  clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);
+  display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  transition:background .2s,box-shadow .2s}
+.ability::before{content:"";position:absolute;inset:1px;z-index:-1;background:rgba(7,20,26,.8);
+  clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);pointer-events:none}
+.ability svg{width:24px;height:24px;stroke:var(--text-mid);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
+  transition:stroke .2s}
+/* Key-Badge vollständig im Button (top:0 statt -8px): der clip-path hätte
+   einen über den Randragenden Badge oben abgeschnitten. */
+.ability .key{position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:10px;font-weight:700;
+  letter-spacing:.08em;color:var(--teal-l);background:var(--bg);border:1px solid rgba(95,245,225,.3);
+  padding:1px 5px;border-radius:2px;text-transform:uppercase}
+/* inset:1px: Cooldown-Abdeckung verdeckt die 1px-Outline-Rand nicht */
+.ability .cdCover{position:absolute;inset:1px;background:rgba(4,12,16,.82);transform-origin:bottom;
+  transform:scaleY(var(--cd,0));transition:transform .1s linear}
+.ability .cdText{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;
+  font-weight:800;color:var(--teal-l);opacity:0;font-variant-numeric:tabular-nums}
+.ability.cooling .cdText{opacity:1}
+.ability.ready{background:var(--teal-l);box-shadow:0 0 14px rgba(95,245,225,.22)}
+.ability.ready svg{stroke:var(--teal-l)}
+.ability.used{animation:abilFlash .4s ease-out}
+@keyframes abilFlash{0%{box-shadow:0 0 22px rgba(255,106,61,.75);background:var(--coral)}100%{box-shadow:0 0 0 transparent;background:var(--line)}}
+
+/* ---------------------------------------------------------------- Punkte / Killfeed / Runde (oben) */
+.topCenter{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);
+  display:flex;flex-direction:column;align-items:center;gap:8px}
+.roundChip{display:flex;align-items:center;gap:14px;padding:7px 16px;background:var(--panel);
+  border:1px solid var(--line);clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 100%,0 100%);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.roundChip .scoreSide{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
+.roundChip .scoreSide.ally{color:var(--teal-l)}
+.roundChip .scoreSide.enemy{color:var(--coral)}
+.roundChip .scoreSide .tag{font-size:10px;letter-spacing:.16em;text-transform:uppercase;font-weight:700;opacity:.95}
+.roundChip .vs{font-size:10px;letter-spacing:.1em;color:var(--text-dim)}
+#roundTime{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.06em;color:var(--ivory)}
+#roundTime.urgent{color:var(--coral);animation:hpBlink .8s ease-in-out infinite}
+
+/* Scoreboard (Tab) */
+#scoreboard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(680px,calc(100vw - 24px));
+  background:linear-gradient(135deg,rgba(9,25,32,.94),rgba(7,20,26,.86));border:1px solid var(--line);
+  border-left:3px solid var(--coral);clip-path:var(--clip-card);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  padding:18px 20px;opacity:0;visibility:hidden;transition:opacity .18s,visibility .18s;
+  box-shadow:0 18px 50px rgba(0,0,0,.5)}
+#scoreboard.on{opacity:1;visibility:visible}
+.sbHead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+.sbHead .t{font-size:13px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--teal-l)}
+.sbHead .s{font-size:10px;letter-spacing:.12em;color:var(--text-dim);text-transform:uppercase}
+.sbTabs{display:flex;gap:6px;margin-bottom:12px}
+.sbTabs button{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim);
+  background:rgba(95,245,225,.2);border:0;padding:6px 12px;cursor:pointer;position:relative;isolation:isolate;
+  clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);transition:all .15s}
+.sbTabs button::before{content:"";position:absolute;inset:1px;z-index:-1;background:rgba(8,23,29,.7);
+  clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);pointer-events:none;transition:all .15s}
+.sbTabs button[aria-pressed="true"]{background:var(--teal-l);color:var(--teal-l)}
+.sbTabs button[aria-pressed="true"]::before{background:rgba(18,60,66,.95)}
+.sbPane{display:none}
+.sbPane.on{display:block}
+.sbTable{width:100%;border-collapse:collapse;font-size:12.5px}
+.sbTable th{font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--text-mid);text-align:left;
+  padding:6px 8px;border-bottom:1px solid rgba(95,245,225,.2);font-weight:700}
+.sbTable th.num,.sbTable td.num{text-align:right;font-variant-numeric:tabular-nums}
+.sbTable td{padding:8px;border-bottom:1px solid rgba(95,245,225,.08);color:var(--text-mid)}
+.sbTable tr.me td{color:var(--teal-l);font-weight:700;background:rgba(95,245,225,.06)}
+.sbTable tr.enemy td .name{color:#ffb59d}
+
+/* Killfeed (oben rechts) */
+#killfeed{position:absolute;right:max(16px,env(safe-area-inset-right));top:max(58px,calc(env(safe-area-inset-top) + 46px));
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:min(360px,70vw)}
+.kfItem{display:flex;align-items:center;gap:8px;padding:6px 11px;background:rgba(7,20,26,.82);
+  border:1px solid var(--line);border-right:3px solid var(--coral);
+  clip-path:polygon(0 0,100% 0,100% 100%,6px 100%,0 calc(100% - 6px));
+  font-size:22.5px;font-weight:700;letter-spacing:.05em;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  animation:kfIn .25s ease-out}
+.kfItem.out{animation:kfOut .3s ease-in forwards}
+@keyframes kfIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+@keyframes kfOut{to{opacity:0;transform:translateX(24px)}}
+.kfItem .who{color:var(--teal-l)}
+.kfItem .who.enemy{color:var(--coral)}
+.kfItem .weapon{color:var(--text-mid);font-weight:400;font-size:16.5px;letter-spacing:.1em;text-transform:uppercase}
+.kfItem .skull{width:20px;height:20px;flex:0 0 auto}
+.kfItem .skull path{fill:var(--ivory)}
+
+/* Ziel-/Objektivanzeige (oben links) */
+#objective{position:absolute;left:max(16px,env(safe-area-inset-left));top:max(58px,calc(env(safe-area-inset-top) + 46px));
+  display:flex;flex-direction:column;gap:6px;max-width:min(300px,60vw)}
+.objItem{padding:8px 12px;background:rgba(7,20,26,.78);border:1px solid var(--line);border-left:3px solid var(--teal-l);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.objItem .t{font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--teal-l);font-weight:700}
+.objItem .d{font-size:13px;color:var(--text-mid);margin-top:2px}
+.objItem .d b{color:var(--ivory)}
+
+/* Responsive */
+@media (max-width:700px){
+  .vitals{width:min(220px,52vw)}
+  /* Schmal: Munitionspanel darf nicht bis in die Vitalität reichen */
+  .ammoPanel{max-width:calc(100vw - 250px)}
+  .abilities{bottom:auto;top:max(12px,env(safe-area-inset-top));left:auto;right:12px;transform:none;flex-direction:column}
+  .ability{width:42px;height:42px}
+  #ammoMag{font-size:22.5px}
+  #killfeed{top:max(120px,calc(env(safe-area-inset-top) + 100px))}
+}
+@media (prefers-reduced-motion:reduce){
+  #hpFill.low,#ammoMag.low,.noAmmoHint.on,#roundTime.urgent{animation:none}
+}

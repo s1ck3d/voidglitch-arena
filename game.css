@@ -1,0 +1,82 @@
+/* NULLSPUR: VOIDGL.ITCH.io-Arena — Einstiegsseite (Game/index.html)
+   Eigenes Stylesheet für die Spiel-Ebene: 3D-Bühne, Viewer-Chrome, Pause/Game-Over.
+   Grundlook kommt aus Interface/style.css und Interface/hud.css. */
+
+:root {
+  --stage-bg0: #050b0f;
+}
+
+/* 3D-Bühne: Interface/style.css styled #stage bereits (fix, Gradient, Raster).
+   width/height fehlten dort — canvas ist ein replaced element und bleibt sonst
+   bei seinen Intrinsic-Maßen (300x150). Hier komplett ergänzen. */
+#stage { cursor: grab; touch-action: none; width: 100%; height: 100%; }
+#stage:active { cursor: grabbing; }
+
+/* Viewer-Chrome ausblenden — der Viewer braucht die Elemente (DOM-IDs),
+   nur sichtbar werden sie nicht. Auswahl läuft über das Loadout-Menü und 1–6. */
+.viewerChrome, #top, #info, #status2, #keys, #actions, #chips { display: none !important; }
+
+/* Lade-Overlay des Viewers (wie in Models/index.html) */
+#loading { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center;
+  background: rgba(4, 9, 12, .86); color: #9db6b8; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; }
+#loading.hidden { display: none; }
+
+/* ---------------------------------------------------------------- Pause / Game-Over */
+.gameOverlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+  padding: 20px; visibility: hidden; opacity: 0; transition: opacity .2s ease, visibility .2s;
+  background: radial-gradient(900px 600px at 50% 40%, rgba(10, 26, 32, .55), rgba(3, 8, 11, .82));
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.gameOverlay.open { visibility: visible; opacity: 1; }
+
+.overlayBox { width: min(430px, 100%); padding: 26px 24px 22px; text-align: center;
+  background: linear-gradient(160deg, rgba(12, 30, 36, .96), rgba(6, 15, 20, .96));
+  border: 1px solid var(--line-strong, rgba(120, 220, 210, .3)); border-radius: 14px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .05);
+  transform: translateY(10px) scale(.985); transition: transform .2s ease; }
+.gameOverlay.open .overlayBox { transform: none; }
+
+.overlayBox .sectionTitle { justify-content: center; font-size: 15px; letter-spacing: .3em; margin-bottom: 10px; }
+.overlayBox .sectionTitle::after { display: none; }
+.quitText { margin: 0 0 18px; font-size: 12.5px; line-height: 1.55; color: var(--text-dim, #9db6b8); }
+
+.overlayBtns { display: flex; flex-direction: column; gap: 9px; }
+.overlayBtns button.ctl { width: 100%; justify-content: flex-start; text-align: left; font-size: 13px; padding: 13px 15px; min-height: 48px; }
+.overlayBtns .keyHint { margin-left: auto; font-size: 10px; color: var(--text-dim, #9db6b8); border: 1px solid rgba(243, 239, 226, .2);
+  border-radius: 5px; padding: 2px 7px; letter-spacing: .08em; }
+
+/* Game-Over-Statistiken */
+.overStats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 18px; }
+.overStat { display: flex; flex-direction: column; gap: 3px; padding: 10px 8px; border-radius: 10px;
+  background: rgba(255, 255, 255, .04); border: 1px solid var(--line, rgba(120, 220, 210, .2)); }
+.overStat span { font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-dim, #9db6b8); }
+.overStat b { font-size: 19px; letter-spacing: .04em; color: var(--teal-l, #5ff5e1); }
+
+/* Pause: gedämpfte Bühne */
+body.paused #stage { filter: saturate(.6) brightness(.75); }
+body.paused .dock, body.paused .status { opacity: 0; pointer-events: none; }
+
+/* Game-Over: Bühne leicht rot abstumpfen */
+body.gameover #stage { filter: saturate(.75) hue-rotate(-12deg) brightness(.8); }
+body.gameover .dock, body.gameover .status { opacity: 0; pointer-events: none; }
+
+/* ---------------------------------------------------------------- Multiplayer-Lobby */
+.mpStatus { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); background: rgba(7,20,26,.72); color: var(--teal-l); font-size: 11px; letter-spacing: .06em; }
+.mpStatus.offline { color: var(--coral); border-color: rgba(255,106,61,.5); }
+.mpActions { display: flex; align-items: end; gap: 9px; margin: 0 0 12px; }
+.mpField { display: flex; flex: 1; flex-direction: column; gap: 5px; color: var(--text-dim); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+.mpField input { width: 100%; min-height: 42px; padding: 10px 12px; color: var(--ivory); background: rgba(8,23,29,.82); border: 1px solid var(--line); border-radius: 0; outline: none; font: inherit; font-size: 13px; letter-spacing: .05em; }
+.mpField input:focus { border-color: var(--teal-l); }
+.mpField select { width: 100%; min-height: 42px; padding: 10px 12px; color: var(--ivory); background: rgba(8,23,29,.82); border: 1px solid var(--line); border-radius: 0; outline: none; font: inherit; font-size: 13px; letter-spacing: .05em; cursor: pointer; }
+.mpField select:focus { border-color: var(--teal-l); }
+.mpLobbyList { display: grid; gap: 8px; max-height: 220px; overflow-y: auto; }
+.mpEmpty { padding: 16px; border: 1px dashed var(--line); color: var(--text-dim); font-size: 12px; text-align: center; }
+.mpLobbyRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; background: rgba(8,23,29,.72); border: 1px solid var(--line); }
+.mpLobbyInfo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mpLobbyInfo b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.mpLobbyInfo span { color: var(--text-dim); font-size: 10px; letter-spacing: .04em; }
+.mpLobbyRow button { flex: 0 0 auto; font-size: 10px; padding: 9px 11px; }
+
+@media (max-width: 620px) {
+  .overlayBox { padding: 20px 16px 16px; }
+  .overlayBtns button.ctl { font-size: 12px; padding: 11px 12px; min-height: 44px; }
+}
