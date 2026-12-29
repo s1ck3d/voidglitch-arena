@@ -15,7 +15,7 @@
   function charText(id, field, fallback) {
     return t('chars.' + id + '.' + field, null, fallback || '');
   }
-  const WEAPON_I18N_KEYS = { 'Wespenstich': 'wespenstich', 'Drossel': 'drossel', 'Langeder Atempause': 'langeder' };
+  const WEAPON_I18N_KEYS = { 'Wespenstich': 'wespenstich', 'Drossel': 'drossel', 'Langeder Atempause': 'langeder', 'Donnerkeil': 'donnerkeil' };
   function weaponLabel(weaponName, fallbackLabel) {
     const key = WEAPON_I18N_KEYS[weaponName];
     return key ? t('weapon.' + key + '.label', null, fallbackLabel || '') : (fallbackLabel || '');

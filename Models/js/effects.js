@@ -501,7 +501,7 @@
     let f = null;
     for (let i = 0; i < flashes.length; i++) if (flashes[i].age >= flashes[i].life) { f = flashes[i]; break; }
     if (!f) f = flashes[0];
-    f.age = 0; f.size = size || 0.5;
+    f.age = 0; f.size = size || 0.5; f.power = 0; f.life = 0.11; f.light.distance = 5;
     f.sprite.position.copy(origin); f.sprite.material.color.set(color);
     f.sprite.material.rotation = Math.random() * Math.PI * 2;
     f.sprite.visible = true;
@@ -659,6 +659,13 @@
       return active.length;
     },
 
+    /* Kurzer Lichtblitz ohne Sprite (js/combat.js): nutzt den festen Lichtpool, nie neue Lichter. */
+    light: function (x, y, z, color, power, life, dist) {
+      if (!flashes.length) return; let f = flashes[0];
+      for (let i = 1; i < flashes.length; i++) if (flashes[i].life - flashes[i].age < f.life - f.age) f = flashes[i];
+      f.light.position.set(x, y, z); f.light.color.set(color); f.light.distance = dist || 9; f.age = 0; f.life = life || 0.08; f.size = 0; f.power = power;
+    },
+
     update: function (dt) {
       for (let i = active.length - 1; i >= 0; i--) {
         const s = active[i];
@@ -684,7 +691,7 @@
         const sc = f.size * (1.0 + 0.8 * p);
         f.sprite.scale.set(sc, sc, 1);
         f.sprite.material.opacity = 0.55 + 0.45 * p;
-        f.light.intensity = 22 * p * p;
+        f.light.intensity = (f.power || 22) * p * p; if (f.power) f.sprite.visible = false;
       }
       updateBlood(dt);
     },
@@ -760,14 +767,14 @@
 
   /* ---------------- Sound: kleine WebAudio-Synthesizer, keine Dateien nötig ---------------- */
   const Sound = (function () {
-    let ctx = null, master = null, noiseBuf = null, muted = false, bus = null;
+    let ctx = null, master = null, noiseBuf = null, muted = false, bus = null, volume = 0.7;
     function ensure() {
       try {
         if (!ctx) {
           const AC = window.AudioContext || window.webkitAudioContext;
           if (!AC) return null;
           ctx = new AC();
-          master = ctx.createGain(); master.gain.value = 0.42; master.connect(ctx.destination);
+          master = ctx.createGain(); master.gain.value = 0.6 * volume; master.connect(ctx.destination);
           const len = Math.floor(ctx.sampleRate * 0.9);
           noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
           const d = noiseBuf.getChannelData(0);
@@ -902,6 +909,10 @@
     };
     return {
       unlock: function () { ensure(); },
+      // Zugriff für js/combat-sound.js (gleicher Kontext, gleicher Hauptregler)
+      io: function () { const c = ensure(); return c ? { ctx: c, out: master } : null; },
+      // Hauptlautstärke 0..1 (Optionen: Gesamtlautstärke × Effekte)
+      setVolume: function (v) { volume = Math.max(0, Math.min(1, v)); if (master) master.gain.value = 0.6 * volume; },
       // play(kind, volume): volume (0..2) skaliert nur diesen Klang (z. B. Schüsse
       // nach Entfernung); ohne Angabe bleibt es bei der bisherigen Lautstärke.
       play: function (kind, volume) {

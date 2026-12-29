@@ -288,7 +288,7 @@
         add(gun, new T.SphereGeometry(.02, 12, 10), M.brass, [0, -.08, .07]);
         const mz = grp(gun, 0, 0, .628);   // Mündung (Lauf = +Z)
         // Hände greifen um die Achse Y (rechts) bzw. Z (links, Kanister)
-        function hand(s) { const h = grp(gun), R = .034;
+        function hand(s) { const h = Object.assign(grp(gun), { name: 'hand' }), R = .034;
           add(h, loft([[-.115, .02, .022], [-.10, .027, .029], [-.07, .028, .036, -s * .004, 0, 2.5], [-.042, .024, .045, -s * .01, 0, 2.8], [-.022, .016, .04, -s * .014, 0, 2.6]]).rotateX(Math.PI / 2), M.rubber);
           for (let i = 0; i < 4; i++) { const y = .03 - i * .0215, p = []; for (let a = 188; a <= [402, 412, 406, 390][i]; a += 22) p.push([Math.sin(a * D) * (R + (a < 215 ? .003 : 0)) * s, y - (a - 188) * .00001, Math.cos(a * D) * R]);
             add(h, tube(p, .0118, 30), M.suit); const e = p[p.length - 1]; add(h, new T.SphereGeometry(.0118, 12, 8), M.suit, e);
@@ -321,18 +321,21 @@
       // Chicken-Tanz: Flügelhand-Ziel (torso-lokal) – Ellbogen seitlich raus, Hand flattert steil auf und ab
       const _zAxis = V(0, 0, 1), _gd = V(), _tR = V(), _tL = V(), _tl = V();
       function wingTarget(s, sh, fl, o) { return o.set(s * (Math.abs(sh.x) + A1 * .34 + A1 * .16 * Math.max(0, fl)), sh.y + A1 * .18 + A1 * .85 * fl, .10 + A1 * .12); }
+      const LOCO = window.NULLSPUR_LOCO; let mv = null; // Laufbewegung (Models/js/locomotion.js)
       function foot(L, s, x0, z0, r0, x1, z1, r1, walk, g, air) {
         const ph = g + (s > 0 ? 0 : Math.PI);
         const strideZ = .185 * Math.sin(ph) * walk, strideY = .085 * Math.max(0, Math.cos(ph)) * walk + .14 * air;
         L.f.position.set(mix(x0, x1, kf), strideY, mix(z0, z1, kf) + strideZ + .04 * air);
         L.f.rotation.y = mix(r0, r1, kf); L.f.rotation.x = -.12 * Math.max(0, Math.cos(ph)) * walk - .28 * air;
+        if (mv) LOCO.foot(L.f, s, mv);
         const an = V(0, .105, 0).applyQuaternion(L.f.quaternion).add(L.f.position).applyMatrix4(inv);
         const pole = V(Math.sin(L.f.rotation.y), 0, Math.cos(L.f.rotation.y)).applyQuaternion(hips.quaternion.clone().invert());
         ik(L, V(s * .12, -.03, 0), an, pole, L1, L2);
       }
 
       function update(dt, t, st) {
-        k += (st.ready - k) * (1 - Math.exp(-dt * 7)); if (Math.abs(st.ready - k) < .0005) k = st.ready;
+        mv = LOCO && st.move ? st.move : null;
+        k += (st.ready - k) * (1 - Math.exp(-dt * (st.ready > k ? 24 : 7))); if (Math.abs(st.ready - k) < .0005) k = st.ready; if (st.snap) k = st.ready;
         const rec = st.recoil, air = st.air; let walk = st.walk, g = st.gait;
         // Chicken-Tanz (st.dance 0..1): Füße bleiben fest auf dem Boden (kein Schrittgang), stattdessen
         // wackelt die Hüfte seitlich, die Knie wippen im Takt, Arme/Flügel flattern seitlich angewinkelt
@@ -348,6 +351,7 @@
         torso.rotation.set(mix(.015, .09) + br * .008 - rec * .035 + .06 * walk * dir + .10 * st.crouch + .05 * air + dn * .03 + d2 * .04, mix(.035, -.26) - sw * .03 * calm - Math.sin(g) * .09 * walk - dS * .5, -sw * .035 * calm - dS * .24);
         chest.scale.set(1 + br * .006, 1 + br * .003, 1 + br * .012);
         head.rotation.set(mix(.03, -.05) - br * .006 + .03 * walk * dir + .04 * st.crouch + dn * .05 + d2 * .17, mix(Math.sin(t * .37) * .22, .40) + dS * .20, mix(0, -.06) - dS * .14);
+        if (mv) LOCO.body(mv, k, hips, torso, head);
         padL.position.y = .42 + br * .004; padR.position.y = .412 + br * .004;
         if (dn > 0) {
           // Chicken-Tanz: Flügel-Arme – rechte Hand schwingt die Waffe als Flügelspitze steil auf und ab,
@@ -362,14 +366,14 @@
         } else {
           hL.visible = true;
           // Waffe: Pose weich mischen, Lauf pro Frame waagerecht nach +Z (Welt) ausrichten
-          gun.position.lerpVectors(P0.g, P1.g, k);
+          gun.position.lerpVectors(P0.g, P1.g, k); if (mv) LOCO.gun(gun.position, mv, k);
           gun.position.x += Math.sin(g) * .012 * walk + dS * .09;
           gun.position.y += br * .004 * calm + Math.sin(g * 2) * .007 * walk - st.crouch * .02 + d2 * .11;
           gun.position.z += mix(.0, .015, k) - rec * .055 + .055 * dir * walk - .03 * st.crouch + .02 * air + dn * .02;
           torso.updateWorldMatrix(true, false);
           torso.getWorldQuaternion(_pq);
           _eu.set(-rec * .15 + mix(.10, -.012, k) + Math.sin(t * 1.7) * .006 * calm + .06 * st.crouch - .05 * air - d2 * .2, mix(.05, 0, k) + Math.sin(t * .8) * .012 * calm + dS * .3, mix(.15, 0, k) + sw * .03 * calm + Math.sin(g) * .05 * walk + dS * .5);
-          _wq.setFromEuler(_eu);
+          _wq.setFromEuler(_eu); if (st.aim) _wq.premultiply(st.aim);
           gun.quaternion.copy(_pq.invert().multiply(_wq));
           ik(armR, shR, wR.clone().applyQuaternion(gun.quaternion).add(gun.position), V(mix(-.78, -.72), -.55, mix(-.72, -.36)), A1, A2);
           ik(armL, shL, wL.clone().applyQuaternion(gun.quaternion).add(gun.position), V(mix(.82, .48), -.72, mix(-.58, -.12)), A1, A2);

@@ -18,7 +18,7 @@
   function escHtml(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
-  const WEAPON_KEYS = { 'Wespenstich': 'wespenstich', 'Drossel': 'drossel', 'Langeder Atempause': 'langeder' };
+  const WEAPON_KEYS = { 'Wespenstich': 'wespenstich', 'Drossel': 'drossel', 'Langeder Atempause': 'langeder', 'Donnerkeil': 'donnerkeil' };
 
   /* ================================================================ Status */
   const statusEl = $('#status'), statusText = $('#statusText');
@@ -275,12 +275,23 @@
   // den Fokus zurück ins Menü holen.
   window.addEventListener('focus', () => { refocusMenu(); });
 
-  /* ---------------- Optionen-Widgets ---------------- */
+  /* ---------------- Optionen-Widgets ----------------
+     Alle Werte liegen in localStorage['nullspur-options']; Grafik (js/gfx.js) und
+     Kampfsystem (js/combat.js) lesen sie beim Betreten einer Karte. */
+  const OPT_KEY = 'nullspur-options';
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(OPT_KEY) || '{}') || {}; } catch (_) { saved = {}; }
+  function saveOption(key, value) {
+    saved[key] = value;
+    try { localStorage.setItem(OPT_KEY, JSON.stringify(saved)); } catch (_) { /* privater Modus */ }
+    api.emit('options:change', { key: key, value: value });
+  }
   function bindSlider(inputId, valId, fmt) {
     const input = $(inputId), val = $(valId);
     if (!input || !val) return;
+    if (saved[input.id] !== undefined) input.value = saved[input.id];
     const update = () => { val.textContent = fmt ? fmt(input.value) : input.value + '%'; };
-    input.addEventListener('input', () => { update(); api.emit('options:change', { key: input.id, value: +input.value }); });
+    input.addEventListener('input', () => { update(); saveOption(input.id, +input.value); });
     update();
   }
   bindSlider('#optVolume', '#optVolumeVal');
@@ -290,11 +301,12 @@
   function bindSeg(groupSel, attr, evKey) {
     const group = $(groupSel);
     if (!group) return;
+    if (saved[evKey] !== undefined) $$('button', group).forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(saved[evKey]))));
     group.addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
       $$('button', group).forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
-      api.emit('options:change', { key: evKey, value: btn.dataset[attr] });
+      saveOption(evKey, btn.dataset[attr]);
     });
   }
   bindSeg('#optQuality', 'q', 'quality');
@@ -303,6 +315,7 @@
   function bindToggle(sel, key) {
     const t = $(sel);
     if (!t) return;
+    if (key !== 'fullscreen' && saved[key] !== undefined) t.setAttribute('aria-pressed', String(!!saved[key]));
     t.addEventListener('click', () => {
       if (key === 'fullscreen') {
         // Ein einziger Vollbild-Pfad (js/fullscreen.js): merkt den Wunsch über Seitenwechsel,
@@ -320,7 +333,7 @@
       }
       const on = t.getAttribute('aria-pressed') !== 'true';
       t.setAttribute('aria-pressed', String(on));
-      api.emit('options:change', { key, value: on });
+      saveOption(key, on);
     });
   }
   bindToggle('#optInvertY', 'invertY');

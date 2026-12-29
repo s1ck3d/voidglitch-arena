@@ -6,11 +6,14 @@
 <title data-i18n="env.page.title">VOIDGL.ITCH.io · Mondlandschaft</title>
 <link rel="stylesheet" href="../Spiel/css/hud-interface.css">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="../js/loading.css">
+<link rel="stylesheet" href="../js/death-screen.css">
 <script>
 /* Splash-Screen vor dem Beitritt (wie im Hauptmenü: schwarzes Overlay mit Logo).
    Wird sofort eingeblendet und mindestens 2 Sekunden gezeigt – fester Timer ab
    dem Einfügen, damit die Mindestdauer auch gilt, wenn Assets/Logo schon im
-   Cache sind. Danach Fade-out und Entfernung aus dem DOM. game.js horcht auf
+   Cache sind. Ausgeblendet wird erst, wenn die Karte steht (game.js ruft
+   __nullspurHideSplash). game.js horcht auf
    das Event 'nullspur:splash-done' (bzw. window.__nullspurSplashDone) und
    betritt danach direkt die Welt; das frühere Zwischenfenster (#mpOverlay)
    erscheint beim Laden nicht mehr. */
@@ -19,7 +22,7 @@
   splash.id = 'splash';
   splash.setAttribute('aria-hidden', 'true');
   splash.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#000;' +
-    'display:flex;align-items:center;justify-content:center;' +
+    'display:flex;flex-direction:column;gap:36px;align-items:center;justify-content:center;' +
     'opacity:1;transition:opacity .45s ease;';
 
   var logo = document.createElement('img');
@@ -27,6 +30,8 @@
   logo.alt = (window.I18N && window.I18N.t) ? window.I18N.t('env.splash.logoAlt', null, 'VOIDGL.ITCH.io') : 'VOIDGL.ITCH.io';
   logo.style.cssText = 'width:min(70vw,560px);height:auto;user-select:none;';
   splash.appendChild(logo);
+  var bar = document.createElement('div'); bar.className = 'loadBar'; bar.innerHTML = '<i></i>';
+  splash.appendChild(bar);
   document.documentElement.appendChild(splash);
 
   var dismissed = false;
@@ -39,16 +44,18 @@
       evt.initEvent('nullspur:splash-done', true, true);
       window.dispatchEvent(evt);
     }
-    splash.style.opacity = '0';
-    splash.addEventListener('transitionend', function () { splash.remove(); });
-    setTimeout(function () { if (splash.isConnected) splash.remove(); }, 600);
   }
+  window.__nullspurHideSplash = function () {
+    splash.style.opacity = '0'; splash.style.pointerEvents = 'none';
+    setTimeout(function () { splash.remove(); }, 600);
+  };
 
   /* Mindestens 2 Sekunden zeigen, unabhängig vom Ladezustand der Assets. */
   setTimeout(dismiss, 2000);
 })();
 </script>
 <script src="../js/i18n.js"></script>
+<link rel="stylesheet" href="../js/combat.css">
 </head>
 <body>
 <canvas id="stage" aria-label="Mondlandschaft mit Third-Person-Kamera" data-i18n-aria-label="env.a11y.stage"></canvas>
@@ -91,7 +98,7 @@
 
   <!-- Fähigkeiten unten Mitte: Radar-Laser (E oben auf der Plattform), 60 s Cooldown -->
   <div class="abilities" id="abilities">
-    <div class="ability ready" data-abil="radar" data-key="E" data-cd-total="60" title="Orbitallaser (Radarstation)" data-i18n-title="env.ability.orbital">
+    <div class="ability ready" data-abil="radar" style="display:none" data-key="E" data-cd-total="60" title="Orbitallaser (Radarstation)" data-i18n-title="env.ability.orbital">
       <span class="key">E</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12v9M8 21h8"/><path d="M6.5 9.5a6.5 6.5 0 0 1 11 0z"/><path d="M4 7a10 10 0 0 1 3-3M20 7a10 10 0 0 0-3-3"/></svg>
       <div class="cdCover"></div><div class="cdText">0</div>
@@ -99,7 +106,7 @@
     <!-- Laser-Fenster (Glutwerk 04, Radarstation): Countdown der offenen Barriere
          bzw. Rest-Cooldown der Station; data-cd-total wird in game.js auf den
          jeweiligen Fall gesetzt (Fenster 14 s / Cooldown 36 s). -->
-    <div class="ability ready" data-abil="laserWindow" data-cd-total="14" title="Laser-Fenster (Glutwerk 04)" data-i18n-title="env.ability.laserWindow">
+    <div class="ability ready" data-abil="laserWindow" style="display:none" data-cd-total="14" title="Laser-Fenster (Glutwerk 04)" data-i18n-title="env.ability.laserWindow">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/><path d="M7 8v8M12 6v12M17 8v8"/></svg>
       <div class="cdCover"></div><div class="cdText">0</div>
     </div>
@@ -153,8 +160,8 @@
 
   <!-- Hinweise unten (Texte per data-i18n an den <span>-Päckchen, kbd bleibt fix) -->
   <div id="hud-keys" class="hudKeys">
-    <kbd>WASD</kbd> <span data-i18n="env.controls.moveDrive">Laufen/Fahren</span> · <kbd>Maus</kbd> <span data-i18n="controls.aim">Zielen</span> · <kbd>Klick</kbd>/<kbd>F</kbd> <span data-i18n="controls.fire">Schuss</span> ·<br>
-    <kbd>Shift</kbd> <span data-i18n="hud.sprint">Sprint</span> · <kbd>Leertaste</kbd> <span data-i18n="env.controls.jumpBrake">Springen/Bremse</span> (<kbd>2×</kbd> = <span data-i18n="env.controls.boostJump">Boost-Sprung</span>) · <kbd>A</kbd><kbd>A</kbd>/<kbd>D</kbd><kbd>D</kbd> <span data-i18n="hud.dodge">Dodge (doppelt tippen)</span> · <kbd>E</kbd> <span data-i18n="env.controls.interact">Interagieren</span> · <kbd>Tab</kbd> <span data-i18n="controls.scoreboard">Scoreboard</span> · <kbd>Esc</kbd> <span data-i18n="env.controls.lobby">Lobby</span>
+    <kbd>WASD</kbd> <span data-i18n="env.controls.moveDrive">Laufen/Fahren</span> · <kbd data-i18n="controls.key.mouse2">Maus 2</kbd> <span data-i18n="controls.aim">Zielen</span> · <kbd data-i18n="controls.key.mouse1">Maus 1</kbd>/<kbd>F</kbd> <span data-i18n="controls.fire">Schuss</span> · <kbd>R</kbd> <span data-i18n="controls.reload">Nachladen</span> · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> <span data-i18n="controls.switchWeapon">Waffe wechseln</span> ·<br>
+    <kbd>Shift</kbd> <span data-i18n="hud.sprint">Sprint</span> · <kbd>Leertaste</kbd> <span data-i18n="env.controls.jumpBrake">Springen/Bremse</span> (<kbd>2×</kbd> = <span data-i18n="env.controls.boostJump">Boost-Sprung</span>) · <kbd>A</kbd><kbd>A</kbd>/<kbd>D</kbd><kbd>D</kbd> <span data-i18n="hud.dodge">Dodge (doppelt tippen)</span> · <kbd>E</kbd> <span data-i18n="env.controls.interact">Interagieren</span> · <kbd>Enter</kbd> <span data-i18n="chat.key">Chat</span> · <kbd>Tab</kbd> <span data-i18n="controls.scoreboard">Scoreboard</span> · <kbd>Esc</kbd> <span data-i18n="env.controls.lobby">Lobby</span>
   </div>
 </div>
 
@@ -172,14 +179,19 @@
     <div id="overlayPlayers" class="overlayPlayers"></div>
     <div class="overlayButtons">
       <button id="btnEnterWorld" class="primary" data-i18n="env.overlay.enterMap">Karte betreten</button>
+      <button id="btnTeam" data-i18n="ctf.switch" style="display:none">Team wechseln</button>
       <button id="btnLeaveLobby" data-i18n="env.overlay.leaveMatch">Match verlassen</button>
     </div>
   </div>
 </div>
 <div id="toast" class="hud-if" role="status"></div>
 <div id="interactPrompt" class="hud-if" role="status" aria-live="polite"></div>
+<!-- Tod-Anzeige „You have been fragged.“: Inhalt aus js/death-screen.js -->
+<div id="deathFx" aria-hidden="true"></div>
 
 <script src="../js/fullscreen.js"></script>
+<script src="../js/death-screen.js"></script>
+<script src="../js/mouse-look.js"></script>
 <script src="../js/jump.js"></script>
 <script src="../js/weapons.js"></script>
 <script src="../Models/js/vendor/three.min.js"></script>
@@ -190,6 +202,14 @@
 <script src="../Models/js/optimize.js"></script>
 <script src="../Models/js/ao.js"></script>
 <script src="../Models/js/atmos.js"></script>
+<script src="../js/gfx-themes.js"></script>
+<script src="../js/gfx-dress.js"></script>
+<script src="../js/gfx.js"></script>
+<script src="../js/combat-sound.js"></script>
+<script src="../js/music.js"></script>
+<script src="../js/combat-fx.js"></script>
+<script src="../js/combat.js"></script>
+<script src="../Models/js/locomotion.js"></script>
 <script src="../Models/js/chars/kipp.js"></script>
 <script src="../Models/js/chars/odra.js"></script>
 <script src="../Models/js/chars/vesper.js"></script>
@@ -261,9 +281,20 @@
 <script defer src="siegelbank.js"></script>
 <script defer src="meridian.js"></script>
 <script defer src="freifahrt.js"></script>
+<script defer src="belts.js"></script>
+<script defer src="superweapon.js"></script>
+<script defer src="../js/vendor/jolt-physics.js"></script>
+<script defer src="masonry.js"></script>
+<script defer src="wreck.js"></script>
+<script defer src="physics.js"></script>
+<script defer src="annex.js"></script>
+<script defer src="annex-maps.js"></script>
 <script defer src="ruecklauf.js"></script>
 <script defer src="pegelwerk.js"></script>
 <script defer src="../Spiel/js/hud-interface.js"></script>
+<script src="ctf.js" defer></script>
+<script src="nav.js" defer></script>
+<script src="chat.js" defer></script>
 <script defer src="game.js"></script>
 </body>
 </html>

@@ -6,7 +6,6 @@
     this.canvas = canvas;
     this.keys = Object.create(null);
     this.mouse = { x: 0, y: 0, down: false };
-    this.pointerLocked = false;
     this.yaw = 0;
     this.pitch = 0;
     this.onShoot = null;
@@ -77,9 +76,6 @@
         self.aiming = true;
         if (self.onAim) self.onAim(true);
       }
-      if (document.pointerLockElement !== self.canvas && self.canvas.requestPointerLock) {
-        self.canvas.requestPointerLock();
-      }
     });
 
     window.addEventListener('mouseup', function (e) {
@@ -90,36 +86,30 @@
       }
     });
 
-    document.addEventListener('pointerlockchange', function () {
-      self.pointerLocked = document.pointerLockElement === self.canvas;
-    });
-
-    document.addEventListener('mousemove', function (e) {
-      if (!self.pointerLocked) return;
-      self.yaw -= e.movementX * 0.0022;
-      // Maus nach oben (movementY < 0) senkt pitch -> die Kamera in game.js schaut nach oben
-      // (negatives pitch hebt den Blick: lookAt.y = cam.y - sin(pitch) * dist).
-      self.pitch += e.movementY * 0.0022;
-      // Blick-/Zielbereich ±85° (früher ±0,5 rad ≈ ±28,6°): steil nach oben/unten zielen.
-      self.pitch = Math.max(-InputManager.PITCH_LIMIT, Math.min(InputManager.PITCH_LIMIT, self.pitch));
-    });
-
     this.canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-    // Tastatur: R = Zielen (halten)
+    // R = Nachladen, 1/2/3 oder Mausrad = Waffe wechseln (Zielen: rechte Maustaste)
     window.addEventListener('keydown', function (e) {
-      if (!self.enabled) return;
-      if (e.key.toLowerCase() === 'r' && !e.repeat) {
-        self.aiming = true;
-        if (self.onAim) self.onAim(true);
-      }
+      if (!self.enabled || e.repeat || e.ctrlKey || e.metaKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'r' && self.onReload) self.onReload();
+      if ((k === '1' || k === '2' || k === '3' || k === '4') && self.onWeapon) self.onWeapon(+k - 1);
     });
-    window.addEventListener('keyup', function (e) {
-      if (e.key.toLowerCase() === 'r') {
-        self.aiming = false;
-        if (self.onAim) self.onAim(false);
-      }
-    });
+    let wheelAt = 0;
+    this.canvas.addEventListener('wheel', function (e) {
+      e.preventDefault(); const n = performance.now();
+      if (!self.enabled || n - wheelAt < 160 || Math.abs(e.deltaY) < 4) return;
+      wheelAt = n; if (self.onWeaponCycle) self.onWeaponCycle(e.deltaY > 0 ? 1 : -1);
+    }, { passive: false });
+  };
+
+  // Blick drehen (dx/dy in Mauspixeln, siehe js/mouse-look.js)
+  InputManager.prototype.look = function (dx, dy) {
+    const k = 0.0022 * (this.sens || 1);
+    this.yaw -= dx * k;
+    // Maus nach oben (dy < 0) senkt pitch -> die Kamera in game.js schaut nach oben
+    // (negatives pitch hebt den Blick: lookAt.y = cam.y - sin(pitch) * dist). Bereich ±85°.
+    this.pitch = Math.max(-InputManager.PITCH_LIMIT, Math.min(InputManager.PITCH_LIMIT, this.pitch + dy * k * (this.invert || 1)));
   };
 
   InputManager.prototype.getMoveInput = function () {

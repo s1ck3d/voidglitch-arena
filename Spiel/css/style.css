@@ -203,7 +203,7 @@ kbd {
 /* ---------- Scoreboard ---------- */
 .sb-panel {
   background: var(--panel); border: 1px solid var(--line);
-  border-radius: 16px; padding: 24px 32px; min-width: 480px;
+  padding: 24px 32px; min-width: 480px;
 }
 .sb-panel h2 { color: var(--teal); letter-spacing: 0.2em; margin-bottom: 16px; text-align: center; }
 .sb-header, .sb-row {
@@ -218,7 +218,7 @@ kbd {
 /* ---------- Endscreen ---------- */
 .es-panel {
   background: var(--panel); border: 1px solid var(--line);
-  border-radius: 16px; padding: 32px 48px; text-align: center; min-width: 400px;
+  padding: 32px 48px; text-align: center; min-width: 400px;
 }
 #es-title { font-size: 56px; letter-spacing: 0.1em; margin-bottom: 24px; }
 #es-title.win { color: var(--teal); text-shadow: 0 0 30px var(--teal); }
@@ -232,3 +232,4 @@ kbd {
 .es-row span { color: rgba(243, 239, 226, 0.6); }
 .es-row b { color: var(--ivory); }
 .es-buttons { display: flex; gap: 12px; justify-content: center; }
+

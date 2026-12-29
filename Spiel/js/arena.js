@@ -153,11 +153,12 @@
       const T = this.T;
       const C = CFG.colors;
       const r = CFG.centerCoreRadius;
-      // Koraller Kern
+      // Kern: Aufbau (Panzerkugel, glühende Fugen) übernimmt js/gfx-dress.js (props)
       const core = new T.Mesh(
-        new T.IcosahedronGeometry(r, 0),
+        new T.IcosahedronGeometry(r, 1),
         new T.MeshStandardMaterial({ color: C.coral, emissive: C.coral, emissiveIntensity: 0.8, roughness: 0.3, metalness: 0.6 })
       );
+      core.name = 'ArenaKern';
       core.position.y = r + 0.5;
       core.castShadow = true;
       this.group.add(core);

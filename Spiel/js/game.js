@@ -72,11 +72,18 @@
   // EnvMap (prozedural): Metall-Materialien erhalten Reflexe statt schwarzer Silhouette.
   if (window.GCNoise) { try { scene.environment = GCNoise.makeEnv(T, renderer); } catch (e) { console.warn('[Light] EnvMap fehlgeschlagen:', e); } }
 
+  // Neue Grafik-Engine (js/gfx.js); ohne WebGL 2 oder mit ?gfx=0 bleibt AO + Bloom aktiv.
+  const GFX = window.ArenaGfx && window.ArenaGfx.supported ? window.ArenaGfx.init({
+    renderer: renderer, scene: scene, camera: camera, sun: key, hemi: hemi, fill: fill, map: 'arena'
+  }) : null;
+
   // FX initialisieren
   if (window.GC && GC.FX) GC.FX.init(T, scene);
 
   // Arena
   const arena = window.Arena.init(T, scene);
+
+  if (GFX) GFX.prepare({ radius: CFG.arena.radius || 16 });
 
   // Atmos: Fresnel-Rim-Light auf allen Standard-Materialien + volumetrischer
   // Bodennebel (drei driftende Gradient-Karten, keine Post-Passes). attach()
@@ -107,61 +114,55 @@
   // Input
   const input = new window.InputManager(canvas);
 
-  // Projektile
+  let player = null;
+  // Schüsse, Treffer, Schulterkamera und Kampf-HUD (js/combat.js)
   const projectiles = new window.ProjectileManager({
-    T: T, scene: scene, arena: arena,
-    onHit: function (owner, victim, damage, result) {
-      // Hitmarker bei Spieler-Treffern
-      if (owner && owner.isPlayer && hud) {
-        hud.showHitmarker();
-      }
-      // Treffer-Punkte sind in projectiles.js schon auf owner.score gebucht;
-      // hier ins Match-Level spiegeln, damit Top-HUD und Endscreen-Statistik
-      // (playerScore) konsistent zu fighter.score bleiben.
-      if (owner && owner.isPlayer && match) {
-        match.playerScore += window.ProjectileManager.hitPoints || 0;
+    T: T, scene: scene, camera: camera, arena: arena, input: input, hudRoot: document.getElementById('hud'),
+    dust: GFX && GFX.theme ? GFX.theme.dust : undefined,
+    getPlayer: function () { return player; },
+    onWeapon: function (name) {
+      if (player) player.setWeapon(name);
+      try { localStorage.setItem('nullspur-weapon', name); } catch (_) { /* optional */ }
+    },
+    onAmmo: function (L) { if (player) { player.mag = L.mag; player.magSize = L.stats.mag; player.reloading = L.reloading; } },
+    onHit: function (owner, victim, damage, result, info, first) {
+      // Treffer-Punkte sind schon auf owner.score gebucht; hier ins Match spiegeln,
+      // damit Top-HUD und Endscreen (playerScore) dazu passen.
+      if (owner && owner.isPlayer && match && first) match.playerScore += window.ProjectileManager.hitPoints || 0;
+      if (victim.isPlayer) {
+        combat.hurt(damage);
+        if (hud.ui && owner) hud.ui.damage(damage, (input.yaw - Math.atan2(owner.pos.x - victim.pos.x, owner.pos.z - victim.pos.z)) * 180 / Math.PI);
       }
       if (result === 'killed') {
-        // handleDeath statt registerKill direkt: takeDamage hat onKilled
-        // synchron gefeuert (siehe noteDeath) – handleDeath verhindert die
-        // Doppel-Registrierung und schreibt den Täter korrekt.
+        combat.death(victim.pos, window.NULLSPUR_WEAPONS.visualOf(victim.weapon).shot.color);
+        // handleDeath statt registerKill direkt: takeDamage hat onKilled synchron
+        // gefeuert (siehe noteDeath); handleDeath verhindert die Doppel-Registrierung.
         handleDeath(owner, victim);
       }
     }
   });
+  const combat = projectiles.combat;
+  input.invert = combat.invert;
 
   // Spiel-Zustand
-  let player = null;
   let botManager = null;
   let match = null;
   let gameState = 'menu'; // menu | playing | paused | gameover
-  let hadPointerLock = false;
   let lastTime = performance.now();
   let elapsed = 0;
-
-  // Third-Person-Kamera (locked)
-  const CAM_DIST = 4.5;      // Abstand hinter dem Charakter
-  const CAM_HEIGHT = 2.2;    // Höhe über dem Charakter
-  const CAM_LOOK_HEIGHT = 1.4; // Look-at-Höhe (Brusthöhe)
-  const camTarget = new T.Vector3();
-  const camLookAt = new T.Vector3();
-  const raycaster = new T.Raycaster();
-  // Wiederverwendete Temp-Objekte (werden sonst pro Frame neu alloziert)
-  const aimNdc = new T.Vector2(0, 0);
-  const targetSphere = new T.Sphere(new T.Vector3(), 0.8);
 
   // URL-Parameter auslesen (char + weapon aus dem Hauptmenü)
   const params = new URLSearchParams(window.location.search);
   const urlChar = params.get('char');
   const urlWeapon = params.get('weapon');
   const validChars = ['kipp', 'odra', 'vesper', 'nyxa', 'korvax', 'vanta'];
-  const validWeapons = ['Wespenstich', 'Drossel', 'Langeder Atempause'];
+  const validWeapons = ['Wespenstich', 'Drossel', 'Langeder Atempause', 'Donnerkeil'];
   const startChar = (urlChar && validChars.indexOf(urlChar) >= 0) ? urlChar : null;
   const startWeapon = (urlWeapon && validWeapons.indexOf(urlWeapon) >= 0) ? urlWeapon : null;
 
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
-    renderer.setPixelRatio(BASE_PIXEL_RATIO * renderScale);
+    if (!GFX) renderer.setPixelRatio(BASE_PIXEL_RATIO * renderScale);
     renderer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -207,10 +208,13 @@
     }
   }
 
+  let respawnPlayer = null;
+  function playerAim() { const p = combat.rig.aimPoint(player.uid, null); return window.NULLSPUR_LOCO.aimAt(player, p.x, p.y, p.z, {}); }
   function startGame(charId, weaponName) {
+    if (window.ArenaMusic) window.ArenaMusic.play('arena');
     const pauseOverlay = document.getElementById('pauseOverlay');
     if (pauseOverlay) pauseOverlay.style.display = 'none';
-    if (document.pointerLockElement) document.exitPointerLock();
+    mouseLook.release();
     // Heldauswahl beenden: Vorschau-Renderer freigeben, bevor die Arena übernimmt
     if (window.HeroSelect && window.HeroSelect.isOpen && window.HeroSelect.isOpen()) window.HeroSelect.close();
     if (window.HeroViewer && window.HeroViewer.destroy) { try { window.HeroViewer.destroy(); } catch (_) { /* egal */ } }
@@ -236,25 +240,41 @@
       noteDeath(victim);
     };
 
+    // Nach dem Countdown weiter in derselben Welle, möglichst weit weg von den Gegnern
+    respawnPlayer = function () {
+      let best = null, far = -1;
+      for (let i = 0; i < 8; i++) {
+        const s = arena.randomSpawn(6); let d = 99;
+        for (const b of botManager.bots) if (b.fighter.alive) d = Math.min(d, Math.hypot(b.fighter.pos.x - s.x, b.fighter.pos.z - s.z));
+        if (d > far) { far = d; best = s; }
+      }
+      const yaw = Math.atan2(-best.x, -best.z);
+      player.spawnAt(best.x, best.z, yaw); player.invulnTimer = 2; input.yaw = yaw; input.pitch = 0.12;
+      combat.load.refill(); combat.rig.reset();
+    };
+
     // Bot-Manager
     botManager = new window.BotManager({
-      T: T, scene: scene, arena: arena,
+      T: T, scene: scene, arena: arena, trace: function (x, y, z, dx, dy, dz, max) { return projectiles.trace(x, y, z, dx, dy, dz, max); },
       onBotFired: function (fighter, origin, dir) {
-        const shot = fighter.def.shot;
-        if (shot) projectiles.fire(fighter, shot, origin, dir);
+        const st = window.NULLSPUR_WEAPONS.statsOf(fighter.weapon);
+        fighter.kickAt = elapsed;
+        combat.fire({ weapon: fighter.weapon, owner: fighter.uid, team: 'bots', from: origin, eye: new T.Vector3(fighter.pos.x, fighter.pos.y + 1.45, fighter.pos.z), dir: dir, spread: st.spread * 0.7, mul: CFG.bots.damageMul + CFG.bots.damageMulWave * (match ? match.wave : 1) });
       }
     });
 
     // Match
     match = new window.Match({
       onWaveStart: function (wave, count) {
-        botManager.spawnWave(count, [charId]);
-        botManager.setTargets([player].concat(botManager.bots.map(b => b.fighter)));
+        botManager.spawnWave(count, [charId], wave, player);
+        botManager.setTargets([player]);
         projectiles.setFighters([player].concat(botManager.bots.map(b => b.fighter)));
         match.setAliveBotCount(count);
       },
       onWaveEnd: function (wave) {
-        // Welle beendet
+        // Atempause: alle Magazine voll, halbes Leben und volles Schild zurück
+        combat.load.refill();
+        if (player.alive) { player.health = Math.min(player.maxHealth, player.health + player.maxHealth * 0.5); player.shield = player.maxShield; }
       },
       onMatchEnd: function (result, stats) {
         gameState = 'gameover';
@@ -263,16 +283,16 @@
         const pauseOverlay = document.getElementById('pauseOverlay');
         if (pauseOverlay) pauseOverlay.style.display = 'none';
         hud.showEndscreen(result, stats);
-        if (document.pointerLockElement) document.exitPointerLock();
+        mouseLook.release();
       },
       onPlayerKilled: function (p) {
-        // Player starb -> Match endet
+        combat.death(p.pos, window.NULLSPUR_WEAPONS.visualOf(p.weapon).shot.color);
       },
       onBotKilled: function (killer, victim) {
         // Bot gestorben -> Alive-Count aktualisieren
         if (botManager) {
           match.setAliveBotCount(botManager.getAliveCount());
-          botManager.setTargets([player].concat(botManager.bots.map(b => b.fighter)));
+          botManager.setTargets([player]);
           projectiles.setFighters([player].concat(botManager.bots.map(b => b.fighter)));
         }
       },
@@ -281,32 +301,28 @@
 
     match.start();
     gameState = 'playing';
-    input.setEnabled(true);
+    input.setEnabled(true); mouseLook.request();
     hud.showGame();
 
     // Input-Callbacks
-    // Ein Schussversuch: feuert nur, wenn canFire() es zulässt (am Leben,
-    // Feuerrate-Cooldown abgelaufen, nicht am Nachladen, Magazin > 0).
-    function playerShoot() {
-      if (gameState !== 'playing' || !player || !player.alive) return;
-      // Schuss (Maus 1) bricht einen laufenden Taunt-Tanz sofort ab.
-      player.cancelTaunt();
-      if (!player.canFire()) return;
-      const m = player.getMuzzle();
-      const shot = player.def.shot;
-      if (shot) {
-        // Schussrichtung durch Crosshair: Raycast von Kamera durch Bildmitte
-        const aimPoint = getCrosshairAimPoint();
-        const dir = aimPoint.clone().sub(m.origin).normalize();
-        projectiles.fire(player, shot, m.origin, dir);
-        player.onFired();
-      }
+    // Ein Schussversuch: Feuerrate, Magazin und Nachladen prüft combat.playerFire.
+    function playerShoot(held) {
+      if (gameState !== 'playing' || !player || !player.alive || match.state === 'countdown') return;
+      player.cancelTaunt(); // Schuss bricht einen laufenden Taunt-Tanz sofort ab
+      if (!combat.load.canFire()) { if (combat.load.mag <= 0) combat.playerFire({}); return; }
+      if (held && !combat.load.stats.auto && combat.load.cd > 0) return;
+      // Figur sofort in Schussrichtung drehen, damit Mündung und Spur zusammenpassen
+      player.aimHold = 1.1; player.yaw = input.yaw; player.holder.rotation.y = input.yaw;
+      if (player.ready < 0.95) player.snapAim(playerAim()); // aus dem Lauf: sofort in den Anschlag
+      const move = input.getMoveInput();
+      const res = combat.playerFire({ owner: player.uid, muzzle: player.getMuzzle().origin, eye: new T.Vector3(player.pos.x, player.pos.y + 1.45, player.pos.z), moving: !!(move.moveX || move.moveZ), air: !player.onGround });
+      if (res) { player.kickAt = elapsed; player.invulnTimer = 0; }
     }
-    input.onShoot = playerShoot;
-    input.onShootHeld = playerShoot; // Dauerfeuer im Simulationsschritt (siehe frame)
-    input.onAim = function (aiming) {
-      if (hud) hud.setCrosshairAiming(aiming);
-    };
+    input.onShoot = function () { playerShoot(false); };
+    input.onShootHeld = function () { playerShoot(true); }; // Dauerfeuer im Simulationsschritt (siehe frame)
+    input.onReload = function () { if (gameState === 'playing' && player && player.alive) combat.load.reload(); };
+    input.onWeapon = function (i) { if (gameState === 'playing' && player && player.alive) combat.load.select(window.NULLSPUR_WEAPONS.order[i]); };
+    input.onWeaponCycle = function (d) { if (gameState === 'playing' && player && player.alive) combat.load.cycle(d); };
     input.onDodge = function (dir) {
       if (gameState !== 'playing' || !player || !player.alive) return;
       player.cancelTaunt(); // Dodge ist eine Bewegungs-Eingabe -> Taunt-Tanz sofort abbrechen
@@ -341,33 +357,9 @@
     // Spieler als Target für Bots
     botManager.setTargets([player]);
     projectiles.setFighters([player]);
-  }
-
-  // Crosshair-Aim-Punkt: Raycast von Kamera durch Bildschirmmitte (0,0 in NDC)
-  function getCrosshairAimPoint() {
-    raycaster.setFromCamera(aimNdc, camera);
-    const origin = raycaster.ray.origin;
-    const dir = raycaster.ray.direction;
-    // Weit weg projizieren (100 Einheiten)
-    return origin.clone().addScaledVector(dir, 100);
-  }
-
-  // Prüft ob Crosshair einen Bot trifft (für visuelle Rückmeldung)
-  function updateCrosshairTarget() {
-    if (!botManager || !player) return;
-    raycaster.setFromCamera(aimNdc, camera);
-    let hasTarget = false;
-    for (const bot of botManager.bots) {
-      const f = bot.fighter;
-      if (!f.alive) continue;
-      // Bounding-Sphere um Fighter (wiederverwendet, keine Allokation pro Frame)
-      targetSphere.center.set(f.pos.x, f.pos.y + 1.0, f.pos.z);
-      if (raycaster.ray.intersectsSphere(targetSphere)) {
-        hasTarget = true;
-        break;
-      }
-    }
-    hud.setCrosshairTarget(hasTarget);
+    combat.load.select(player.weapon, true); combat.load.refill(); combat.rig.reset();
+    input.yaw = Math.atan2(-spawn.x, -spawn.z); input.pitch = 0.04; // Blick zur Arenamitte
+    player.yaw = player.prevYaw = input.yaw;
   }
 
   function returnToMenu() {
@@ -375,11 +367,11 @@
     // showMenu() allein würde daher nur auf der dunklen Arena-Oberfläche bleiben.
     gameState = 'menu';
     input.setEnabled(false);
-    if (document.pointerLockElement) document.exitPointerLock();
+    mouseLook.release();
     if (player) { player.dispose(); player = null; }
     if (botManager) botManager.retireBots(); // Bots in den Modell-Pool (kein Dispose – Wiederverwendung)
     projectiles.clear();
-    window.location.href = '../index.html';
+    window.location.href = window.parent !== window ? '../menu.html' : '../index.html';
   }
 
   let ignoreEscapeUntil = 0;
@@ -394,7 +386,7 @@
       // Beim Verlassen des Pointer Locks erzeugt Chrome zusätzlich ein Esc-Event.
       // Es darf die gerade geöffnete Pause nicht sofort wieder schließen.
       ignoreEscapeUntil = performance.now() + 250;
-      if (document.pointerLockElement) document.exitPointerLock();
+      mouseLook.release();
       if (overlay) overlay.style.display = 'flex';
       const resumeButton = document.getElementById('btn-pause-resume');
       if (resumeButton) resumeButton.focus({ preventScroll: true });
@@ -430,7 +422,7 @@
   window.addEventListener('keydown', function (e) {
     // F1 hat dieselbe Funktion wie Esc (Pause auf/zu). Mit Strg/Cmd/Alt keine Spiel-Taste.
     const isF1 = !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'F1' || e.code === 'F1' || e.keyCode === 112);
-    if (e.code !== 'Escape' && !isF1) return;
+    if (e.code !== 'Escape' && e.code !== 'KeyP' && !isF1) return;
     // Browser-Hilfe auf F1 immer unterdrücken – auch imignore-Fenster nach dem Pause-Öffnen.
     if (isF1) e.preventDefault();
     if (e.repeat || performance.now() < ignoreEscapeUntil) return;
@@ -441,17 +433,13 @@
     }
   }, true);
 
-  document.addEventListener('pointerlockchange', function () {
-    const locked = document.pointerLockElement === canvas;
-    if (locked) {
-      hadPointerLock = true;
-      return;
-    }
-    // Esc beendet beim Pointer Lock zuerst dessen Mausfang. Der zweite
-    // Pointerlock-Ereignis-Pfad verhindert, dass dieser Verlust unbemerkt
-    // als laufendes Spiel weiterläuft, wenn kein zusätzliches Esc kommt.
-    if (hadPointerLock && gameState === 'playing') setPaused(true);
-    hadPointerLock = false;
+  // Umschauen und Mausfang: js/mouse-look.js. Esc beendet zuerst den Mausfang des Browsers;
+  // geht er im laufenden Spiel verloren, wird pausiert.
+  const mouseLook = window.ArenaMouse.attach({
+    canvas: canvas,
+    active: function () { return gameState === 'playing' && input.enabled; },
+    look: function (dx, dy) { input.look(dx, dy); },
+    lost: function () { setPaused(true); }
   });
 
   // Tab für Scoreboard
@@ -487,10 +475,18 @@
     h.rotation.y = f.prevYaw + dy * alpha;
   }
 
+  let veil = document.getElementById('gfxVeil');
+  function hideLoading() {
+    if (!veil) return; const v = veil; veil = null; v.classList.add('out'); setTimeout(function () { v.remove(); }, 700);
+  }
+
   function frame(now) {
     requestAnimationFrame(frame);
     // Während der Heldauswahl zeichnet die 3D-Vorschau (HeroViewer) – die Arena bleibt so lange dunkel.
     if (gameState === 'menu' && window.HeroSelect && window.HeroSelect.isOpen && window.HeroSelect.isOpen()) { lastTime = now; return; }
+    // Texturen und Himmel laden noch: Spielzeit anhalten, Ladebild zeigen.
+    if (GFX && !GFX.ready) { lastTime = now; return; }
+    hideLoading();
     let dt = (now - lastTime) / 1000;
     lastTime = now;
     if (dt > 0.25) dt = 0.25;
@@ -503,7 +499,7 @@
     if (frameEma > 24) { slowRun++; fastRun = 0; }
     else if (frameEma < 17.5) { fastRun++; slowRun = 0; }
     else { slowRun = 0; fastRun = 0; }
-    if (slowRun >= 30 && renderScale > 0.5) {
+    if (GFX) { /* js/gfx.js regelt die Auflösung selbst */ } else if (slowRun >= 30 && renderScale > 0.5) {
       renderScale = Math.max(0.5, renderScale - 0.15);
       applyRenderScale();
       slowRun = 0;
@@ -539,7 +535,7 @@
           input.onShootHeld();
         }
 
-        if (player.alive && match.state === 'playing') {
+        if (player.alive && match.state !== 'countdown') { // auch in der Atempause frei bewegen
           const move = input.getMoveInput();
           // Taunt-Tanz: Sobald eine Bewegungs-Eingabe anliegt (WASD/Pfeiltasten), bricht
           // der Tanz sofort ab und die normale Steuerung übernimmt noch in diesem
@@ -553,11 +549,15 @@
           const cos = Math.cos(yaw), sin = Math.sin(yaw);
           const wx = move.moveZ * sin - move.moveX * cos;
           const wz = move.moveZ * cos + move.moveX * sin;
-          player.yaw = yaw;
+          // Beim Zielen und Schießen blickt die Figur zum Fadenkreuz, sonst in Laufrichtung.
+          player.aimHold = Math.max(0, (player.aimHold || 0) - FIXED_DT);
+          const engaged = input.aiming || player.aimHold > 0, still = !move.moveX && !move.moveZ;
+          const L = combat.load; player.reloadPhase = L.reloading ? 1 - L.reloadT / L.reloadMax : 0;
           if (taunting) player.update(FIXED_DT, elapsed, null); // tanzt an Ort und Stelle
-          else player.update(FIXED_DT, elapsed, { moveX: wx, moveZ: wz, sprint: move.sprint, jump: false });
+          else { const aimTo = playerAim(); player.update(FIXED_DT, elapsed, { moveX: wx, moveZ: wz, sprint: move.sprint && !input.aiming, jump: false, ready: engaged, face: engaged || still ? yaw : undefined, aimYaw: aimTo.aimYaw, aimPitch: aimTo.aimPitch }); }
         } else {
-          player.update(FIXED_DT, elapsed, null);
+          player.update(FIXED_DT, elapsed, { moveX: 0, moveZ: 0, face: input.yaw });
+          if (!player.alive && player.respawnTimer <= 0) respawnPlayer();
         }
 
         if (botManager) botManager.update(FIXED_DT, elapsed);
@@ -578,6 +578,7 @@
         if (window.GC && GC.FX) GC.FX.update(FIXED_DT);
       } else if (gameState === 'menu' || gameState === 'gameover') {
         arena.update(FIXED_DT, elapsed);
+        if (gameState === 'gameover') projectiles.update(FIXED_DT, elapsed); // Effekte ausklingen lassen
         if (window.GC && GC.FX) GC.FX.update(FIXED_DT);
       }
     }
@@ -599,38 +600,11 @@
       hud.update(player, match, botManager ? botManager.bots : []);
 
       if (player) {
-        // Third-Person-Kamera: hinter und über dem Charakter
-        const yaw = input.yaw;
-        const pitch = input.pitch;
-        const dist = CAM_DIST * (input.aiming ? 0.7 : 1); // näher beim Zielen
-        const height = CAM_HEIGHT - pitch * 2; // Pitch beeinflusst Kamerahöhe
-
-        // Kamera-Position: hinter dem Charakter entlang der Yaw-Richtung
-        // (interpolierte Holder-Position, damit Spieler und Kamera synchron laufen)
-        const pp = player.holder.position;
-        // Steiler Blick nach oben (Pitch bis −85°): Kamerahöhe nicht unter den
-        // Boden/Standpunkt absinken lassen (mind. 0,45 m über den Füßen).
-        const camY = Math.max(pp.y + 0.45, pp.y + height + Math.sin(pitch) * dist);
-        camTarget.set(
-          pp.x - Math.sin(yaw) * dist * Math.cos(pitch),
-          camY,
-          pp.z - Math.cos(yaw) * dist * Math.cos(pitch)
-        );
-        // Frame-Zeit-abhängige Glättung (bei 60 fps ≈ 0.25 wie vorher), damit die
-        // Kamera bei schwankender Bildrate nicht hinterherhüpft (wirkt sonst wie Zittern).
-        camera.position.lerp(camTarget, 1 - Math.exp(-Math.min(dt, 0.1) * 17.3));
-
-        // Look-at: entlang der Blickrichtung (Yaw + Pitch)
-        const lookDist = 10;
-        camLookAt.set(
-          camera.position.x + Math.sin(yaw) * Math.cos(pitch) * lookDist,
-          camera.position.y - Math.sin(pitch) * lookDist,
-          camera.position.z + Math.cos(yaw) * Math.cos(pitch) * lookDist
-        );
-        camera.lookAt(camLookAt);
-
-        // Crosshair-Target-Update
-        updateCrosshairTarget();
+        // Schulterkamera mit Hinderniskollision (js/combat.js)
+        const mv = input.getMoveInput();
+        combat.rig.update(Math.min(dt, 0.1), { dt: dt, pos: player.holder.position, yaw: input.yaw, pitch: input.pitch, aiming: input.aiming && player.alive, sprint: mv.sprint, moving: !!(mv.moveX || mv.moveZ), strafe: mv.moveX, air: !player.onGround, move: player.move });
+        player.holder.visible = player.alive && !combat.rig.near;
+        input.sens = combat.rig.sens;
       }
     } else if (gameState === 'menu') {
       const t = elapsed * 0.1;
@@ -654,9 +628,15 @@
     // Nebelkarten langsam driften lassen
     if (atmosFog) atmosFog.update(dt, elapsed);
 
+    // Tod-Anzeige nur im laufenden Spiel; hinter Pause und Endstand bleibt das Bild klar.
+    const dead = gameState === 'playing' && player && !player.alive;
+    ArenaDeath.update(dead ? { left: player.respawnTimer, total: CFG.player.respawnTime, by: player.killedBy, note: window.I18N ? window.I18N.t(match.lives === 1 ? 'death.lastLife' : 'death.lives', { n: match.lives }, 'Noch ' + match.lives + ' Leben') : '' } : null);
+
     // Zeichnen: AO und Bloom ketten (Szene*AO -> Bloom -> sRGB); beide aus
     // (Software-Renderer/aus) => Direkt-Render wie bisher.
-    if (window.GCAO && window.GCAO.active) {
+    if (GFX) {
+      GFX.render();
+    } else if (window.GCAO && window.GCAO.active) {
       if (window.GCBloom && window.GCBloom.active) {
         window.GCBloom.render(renderer, scene, camera, window.GCAO.renderToTexture(renderer, scene, camera));
       } else {
@@ -710,7 +690,7 @@
     start: startGame,
     noteDeath: noteDeath,
     arena: arena,
-    projectiles: projectiles,
+    projectiles: projectiles, combat: combat,
     input: input,
     renderer: renderer,
     scene: scene,

@@ -6,14 +6,13 @@
   const V3 = window.THREE ? window.THREE.Vector3 : null;
   // Gangphase (rad/s): ×3 gegenüber 8, passend zum verdoppelten Lauftempo.
   // Wird nur mit st.walk multipliziert → bei Stillstand (walk = 0) steht die Beinanimation.
-  const GAIT_RATE = 24;
 
   function Fighter(opts) {
     this.T = opts.T;
     this.scene = opts.scene;
     this.arena = opts.arena;
     this.charId = opts.charId;
-    this.weapon = opts.weapon || null;
+    this.weapon = opts.weapon || 'Wespenstich';
     this.def = window.GC.chars[opts.charId];
     this.isPlayer = !!opts.isPlayer;
     this.team = opts.team || 0;
@@ -93,6 +92,7 @@
 
     // Modell
     this.holder = new this.T.Group();
+    this.holder.userData.gxDyn = true;
     this.scene.add(this.holder);
     this.model = null;
     this._buildModel();
@@ -113,7 +113,11 @@
       }
       // Gewählte Waffe als eigenes 3D-Modell an die Waffengruppe hängen
       if (this.weapon && window.NULLSPUR_WEAPON_MODELS) {
-        try { window.NULLSPUR_WEAPON_MODELS.apply(this.T, this.model, this.weapon); }
+        try {
+          // Spieler: alle Waffen vorab bauen, damit der Wechsel im Kampf nicht ruckelt
+          if (this.isPlayer) for (const n of window.NULLSPUR_WEAPONS.order) window.NULLSPUR_WEAPON_MODELS.apply(this.T, this.model, n);
+          window.NULLSPUR_WEAPON_MODELS.apply(this.T, this.model, this.weapon);
+        }
         catch (err) { console.warn('[Waffenmodell] Anhängen fehlgeschlagen:', err); }
       }
     } catch (e) {
@@ -242,8 +246,15 @@
     return this.alive && this.tauntTimer > 0;
   };
 
+  // Waffe im Spiel wechseln (Modell wird je Figur zwischengespeichert)
+  Fighter.prototype.setWeapon = function (name) {
+    this.weapon = name; this.magSize = window.NULLSPUR_WEAPONS.magSize(name); this.mag = this.magSize; this.reloading = false;
+    const v = window.NULLSPUR_WEAPONS.visualOf(name); if (v && this.def) this.def = Object.assign({}, this.def, { shot: v.shot });
+    if (this.model && window.NULLSPUR_WEAPON_MODELS && window.NULLSPUR_WEAPON_MODELS.apply(this.T, this.model, name) && window.ArenaGfx && window.ArenaGfx.ready) window.ArenaGfx.patchTree(this.holder, true);
+  };
+
   Fighter.prototype.canFire = function () {
-    // Kein Schuss während des Nachladens und nicht mit leerem Magazin.
+    // Nur Bots; der Spieler schießt über js/combat.js. Kein Schuss während des Nachladens und nicht mit leerem Magazin.
     return this.alive && this.fireCooldown <= 0 && !this.reloading && this.mag > 0;
   };
 
@@ -268,16 +279,11 @@
     // Standard: Mündung in Brusthöhe vor dem Körper
     origin.copy(this.pos).add(new this.T.Vector3(0, 1.3, 0));
     dir.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-    // Falls Modell eine Mündung hat, nutze deren Position relativ zum Holder
-    if (this.model && this.model.muzzle) {
-      this.holder.updateMatrixWorld(true);
-      const worldPos = new this.T.Vector3();
-      this.model.muzzle.getWorldPosition(worldPos);
-      // Nur verwenden, wenn die Mündung plausibel ist (nicht zu weit weg)
-      const distFromCenter = worldPos.distanceTo(this.pos);
-      if (distFromCenter < 2.0) {
-        origin.copy(worldPos);
-      }
+    const gun = this.model && this.model.weapon, tip = (gun && gun.userData.muzzle) || (this.model && this.model.muzzle);
+    if (tip) {
+      tip.updateWorldMatrix(true, false);
+      const p = new this.T.Vector3().setFromMatrixPosition(tip.matrixWorld);
+      if (p.distanceTo(this.pos) < 3.2) origin.copy(p);
     }
     return { origin: origin, dir: dir };
   };
@@ -294,8 +300,8 @@
     if (this.fireCooldown > 0) this.fireCooldown -= dt;
     // Taunt-Tanz läuft genau seine Dauer (3 s) und endet dann von selbst.
     if (this.tauntTimer > 0) this.tauntTimer = Math.max(0, this.tauntTimer - dt);
-    // Automatisches Nachladen: nach Ablauf des Delays ist das Magazin wieder voll.
-    if (this.reloading) {
+    // Bots: nach Ablauf des Delays ist das Magazin wieder voll (Spieler: js/combat.js).
+    if (this.reloading && !this.isPlayer) {
       this.reloadT -= dt;
       if (this.reloadT <= 0) {
         this.reloading = false;
@@ -328,15 +334,19 @@
       moveZ = input.moveZ * speed;
       if (input.moveX || input.moveZ) {
         const targetYaw = Math.atan2(input.moveX, input.moveZ);
-        if (this.isPlayer) {
-          this.yaw = targetYaw; // Spieler dreht sich sofort (direkte Steuerung)
-        } else {
+        if (input.face === undefined) {
           // Bots drehen sich weich zur Bewegungsrichtung statt jeden Tick zu schnappen
           let dy = targetYaw - this.yaw;
           dy = Math.atan2(Math.sin(dy), Math.cos(dy));
           this.yaw += dy * Math.min(1, dt * 10);
         }
       }
+    }
+
+    // Blickrichtung vorgegeben (Zielen/Schießen): weich dorthin drehen, Beine laufen seitlich/rückwärts
+    if (input && input.face !== undefined) {
+      const df = input.face - this.yaw;
+      this.yaw += Math.atan2(Math.sin(df), Math.cos(df)) * Math.min(1, dt * (this.isPlayer ? 26 : 9));
     }
 
     this.pos.x += moveX * dt;
@@ -346,7 +356,7 @@
     this.arena.clamp(this.pos, this.radius != null ? this.radius : CFG.player.radius);
 
     // Springen
-    this._lastDt = dt;
+    this._lastDt = dt; this._now = now;
     if (input && input.jump && this.onGround) this.tryJump();
     if (!this.onGround) {
       this.vy -= CFG.player.gravity * dt;
@@ -361,18 +371,27 @@
     }
 
     // Modell-Animation
-    const walkAmount = Math.sqrt(moveX * moveX + moveZ * moveZ) / CFG.player.sprintSpeed;
+    const since = now - (this.kickAt === undefined ? -9 : this.kickAt), heavy = window.NULLSPUR_WEAPONS.statsOf(this.weapon).cd > 0.5;
+    const readyTo = (input && input.ready) || since < 1.2 ? 1 : 0.4;
+    this.ready = (this.ready === undefined ? 0.4 : this.ready) + (readyTo - (this.ready || 0.4)) * Math.min(1, dt * 14);
+    const LOCO = window.NULLSPUR_LOCO, move = LOCO.step(this, dt, !this.onGround);
+    if (input && input.aimYaw !== undefined) { this.aimYaw = input.aimYaw; this.aimPitch = input.aimPitch; }
+    const aw = this.aimYaw === undefined ? 0 : Math.max(0, Math.min(1, (this.ready - 0.45) / 0.4)); let ay = (this.aimYaw || 0) - this.yaw; ay = Math.atan2(Math.sin(ay), Math.cos(ay));
+    const gun = this.model && this.model.weapon;
+    if (gun && gun.userData.anim) gun.userData.anim(Math.exp(-since * 26), this.reloadPhase || 0, since);
     if (this.model && this.model.update) {
       try {
         this.model.update(dt, now, {
-          ready: this.fireCooldown > 0 ? 1 : 0.3,
-          recoil: this.fireCooldown > 0 ? this.fireCooldown * 2 : 0,
-          walk: Math.min(1, walkAmount),
-          gait: now * GAIT_RATE,
+          ready: this.ready,
+          recoil: heavy ? Math.exp(-since * 7) * 1.5 : Math.exp(-since * 22) * 0.55,
+          walk: 0,
+          move: move,
+          aim: LOCO.aim(this.T, this, this.yaw + ay * aw, (this.aimPitch || 0) * aw),
+          gait: this.gait,
           air: this.onGround ? 0 : 1,
           crouch: this.dodgeTimer > 0 ? 0.5 : 0,
           land: 0,
-          dir: 1,
+          dir: moveX * Math.sin(this.yaw) + moveZ * Math.cos(this.yaw) < -0.5 ? -1 : 1,
           // Taunt-Tanz: 1 solange der Timer läuft, sonst 0 (Modelle lassen dance=0 unverändert).
           dance: this.tauntTimer > 0 ? 1 : 0
         });
@@ -381,6 +400,12 @@
 
     this.holder.position.copy(this.pos);
     this.holder.rotation.y = this.yaw;
+  };
+
+  // Waffe sofort in den Anschlag auf die Zielrichtung (erster Schuss aus dem Lauf)
+  Fighter.prototype.snapAim = function (a) {
+    const LOCO = window.NULLSPUR_LOCO; this.ready = 1; this.aimYaw = a.aimYaw; this.aimPitch = a.aimPitch;
+    if (this.model && this.model.update) this.model.update(0, this._now || 0, { ready: 1, snap: true, recoil: 0, walk: 0, gait: 0, move: this.move, aim: LOCO.aim(this.T, this, a.aimYaw, a.aimPitch), air: this.onGround ? 0 : 1, crouch: 0, land: 0, dir: 1 });
   };
 
   Fighter.prototype.dispose = function () {

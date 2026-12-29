@@ -41,6 +41,7 @@
     this.bots = [];
     this.targets = []; // Referenzen auf Spieler/Bots, die Bots angreifen
     this.onBotKilled = opts.onBotKilled || function () {};
+    this.trace = opts.trace;
     this.onBotFired = opts.onBotFired || function () {};
     this.time = 0;
   }
@@ -125,7 +126,9 @@
     return f;
   };
 
-  BotManager.prototype.spawnWave = function (count, excludeIds) {
+  BotManager.prototype.spawnWave = function (count, excludeIds, wave, player) {
+    // Waffen je Welle: erst Karabiner, dann Schrot, ab Welle 3 auch Scharfschützen
+    const kit = ['Wespenstich', 'Drossel', 'Wespenstich', 'Langeder Atempause', 'Wespenstich', 'Drossel'];
     // Alte Bots in den Pool legen (kein Dispose – Modelle bleiben wiederverwendbar)
     for (const b of this.bots) retireFighter(b.fighter);
     this.bots = [];
@@ -133,9 +136,12 @@
     const available = CHAR_IDS.filter(id => !excludeIds || excludeIds.indexOf(id) < 0);
     for (let i = 0; i < count; i++) {
       const charId = available[i % available.length] || CHAR_IDS[i % CHAR_IDS.length];
-      const spawn = this.arena.randomSpawn(8);
+      let spawn = null, far = -1; // von sechs Plätzen den mit dem größten Abstand zum Spieler
+      for (let k = 0; k < 6; k++) { const c = this.arena.randomSpawn(8), d = player ? Math.hypot(c.x - player.pos.x, c.z - player.pos.z) : 1; if (d > far) { far = d; spawn = c; } }
       const fighter = this._acquire(charId, 'BOT-' + (i + 1));
       fighter.spawnAt(spawn.x, spawn.z, Math.random() * Math.PI * 2);
+      const weapon = (wave || 1) < 2 ? kit[0] : (wave < 3 ? kit[i % 2] : kit[i % kit.length]);
+      if (fighter.weapon !== weapon) fighter.setWeapon(weapon);
       fighter.onKilled = function (victim) {
         // Tod über game.js registrieren: dort entscheidet handleDeath, ob der
         // Kill schon durch den Projektil-Treffer (onHit) gezählt wurde, damit
@@ -155,7 +161,8 @@
         nextFireTime: this.time + 0.5 + Math.random() * 1.0,
         // Persistenter Ziel-Fehler statt Zufall pro Tick (sonst zuckt die Blickrichtung mit 60 Hz)
         aimErr: (Math.random() - 0.5) * CFG.bots.aimError,
-        aimErrTimer: 0.6 + Math.random() * 0.8
+        aimErrTimer: 0.6 + Math.random() * 0.8,
+        seen: 0, los: false, losIn: Math.random() * 0.2, burst: 0, pause: 1 + Math.random() * 1.5
       };
       this.bots.push(bot);
     }
@@ -195,11 +202,7 @@
       const f = bot.fighter;
       if (!f.alive) {
         f.update(dt, now, null);
-        // Respawn nach Verzögerung
-        if (f.respawnTimer <= 0) {
-          const spawn = this.arena.randomSpawn(8);
-          f.spawnAt(spawn.x, spawn.z, Math.random() * Math.PI * 2);
-        }
+// Besiegte Gegner bleiben bis zur nächsten Welle weg: die Welle lässt sich räumen.
         continue;
       }
 
@@ -241,12 +244,13 @@
         moveX = perpX * CFG.bots.moveSpeed;
         moveZ = perpZ * CFG.bots.moveSpeed;
       } else if (bot.state === 'chase') {
-        // Auf Ziel zu bewegen
+        // Auf Ziel zu bewegen (Scharfschützen halten Abstand)
         moveX = dirX * CFG.bots.moveSpeed;
         moveZ = dirZ * CFG.bots.moveSpeed;
       } else {
         // Seitwärts straffen, dabei auf Abstand halten
-        const approach = dist > 12 ? 1 : (dist < 6 ? -0.5 : 0);
+        const far = f.weapon === 'Drossel' ? 6 : 12, near = f.weapon === 'Drossel' ? 3 : f.weapon === 'Wespenstich' ? 7 : 12;
+        const approach = dist > far ? 1 : (dist < near ? -0.5 : 0);
         moveX = (perpX + dirX * approach) * CFG.bots.moveSpeed;
         moveZ = (perpZ + dirZ * approach) * CFG.bots.moveSpeed;
       }
@@ -305,26 +309,33 @@
         bot.aimErrTimer = 0.8 + Math.random() * 1.2;
       }
       const aimYaw = Math.atan2(dx, dz) + bot.aimErr;
-      let dyaw = aimYaw - f.yaw;
-      dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw)); // kürzester Winkel
-      f.yaw += dyaw * Math.min(1, dt * 12);
 
-      // Schießen
-      if (dist < 25 && now >= bot.nextFireTime && f.canFire()) {
-        const m = f.getMuzzle();
-        // Ziel mit leichter Ungenauigkeit
-        const targetPos = bestTarget.pos.clone();
-        targetPos.y += (bestTarget.model && bestTarget.model.centerY) || 1.0;
-        const aimDir = targetPos.sub(m.origin).normalize();
-        // Ungenauigkeit hinzufügen
-        aimDir.x += (Math.random() - 0.5) * CFG.bots.aimError * 2;
-        aimDir.y += (Math.random() - 0.5) * CFG.bots.aimError;
-        aimDir.z += (Math.random() - 0.5) * CFG.bots.aimError * 2;
-        aimDir.normalize();
-        this.onBotFired(f, m.origin, aimDir);
-        f.onFired();
-        bot.nextFireTime = now + CFG.bots.fireCdMin + Math.random() * (CFG.bots.fireCdMax - CFG.bots.fireCdMin);
+      // Schießen: nur mit freier Sicht, nach Reaktionszeit und in kurzen Salven.
+      // Höchstens drei Gegner feuern gleichzeitig.
+      const st = window.NULLSPUR_WEAPONS.statsOf(f.weapon), rail = !st.speed, shot1 = rail || st.pellets > 1;
+      bot.losIn -= dt;
+      if (bot.losIn <= 0) {
+        bot.losIn = 0.2; const lx = dx, ly = bestTarget.pos.y + 1.2 - f.pos.y - 1.45, lz = dz, l = Math.hypot(lx, ly, lz) || 1;
+        bot.los = !this.trace || this.trace(f.pos.x, f.pos.y + 1.45, f.pos.z, lx / l, ly / l, lz / l, l) >= l;
       }
+      bot.seen = bot.los ? bot.seen + dt : Math.max(0, bot.seen - dt * 0.5);
+      if (bot.los && bot.seen > CFG.bots.reactTime && (st.pellets === 1 || dist < 13)) {
+        if (bot.burst <= 0) {
+          bot.pause -= dt;
+          let busy = 0; for (const b of this.bots) if (b !== bot && b.fighter.alive && b.burst > 0) busy++;
+          if (bot.pause <= 0 && busy < 3) { bot.burst = shot1 ? 1 : 3 + Math.floor(Math.random() * 4); bot.wind = rail ? 0.7 : 0; }
+        } else if (bot.wind > 0) {
+          bot.wind -= dt; const m = f.getMuzzle().origin, C = window.Game && window.Game.combat;
+          if (C && Math.random() < dt * 30) C.fx.spark(1, m.x, m.y, m.z, 0, 0, 0, 0, 0x7cc8ff, 9 * (1 - bot.wind), 0.09, 0.35, 0); // Ladeblitz warnt vor dem Schuss
+        } else if (f.fireCooldown <= 0) {
+          const m = f.getMuzzle(), e = CFG.bots.aimError * (rail ? 0.45 : 0.75) * Math.max(0.4, 1.3 - bot.seen * 0.2);
+          const aimDir = bestTarget.pos.clone(); aimDir.y += 1.1; aimDir.sub(m.origin).normalize();
+          aimDir.x += (Math.random() - 0.5) * e; aimDir.y += (Math.random() - 0.5) * e * 0.6; aimDir.z += (Math.random() - 0.5) * e; aimDir.normalize();
+          this.onBotFired(f, m.origin, aimDir);
+          f.fireCooldown = st.cd * 1.15;
+          if (--bot.burst <= 0) bot.pause = CFG.bots.fireCdMin + Math.random() * (CFG.bots.fireCdMax - CFG.bots.fireCdMin) + (shot1 ? 0.6 : 0);
+        }
+      } else if (!bot.los) { bot.burst = 0; bot.wind = 0; }
 
       // Dodge gelegentlich (bei Bots mit halber Geschwindigkeit: dodgeSpeedMul)
       if (Math.random() < dt * 0.3 && f.dodgeCooldown <= 0) {
@@ -334,7 +345,7 @@
         }
       }
 
-      f.update(dt, now, { moveX: moveX, moveZ: moveZ, sprint: false, jump: false });
+      f.update(dt, now, { moveX: moveX, moveZ: moveZ, sprint: false, jump: false, face: aimYaw, ready: bot.los, aimYaw: aimYaw, aimPitch: bestTarget ? -Math.atan2(bestTarget.pos.y + 1.1 - f.pos.y - 1.35, Math.hypot(bestTarget.pos.x - f.pos.x, bestTarget.pos.z - f.pos.z)) : 0 });
     }
   };
 

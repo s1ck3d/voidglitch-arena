@@ -1,155 +1,85 @@
-/* NULLSPUR · Projektile & Treffererkennung
-   Verwaltet fliegende Schüsse und prüft Treffer auf Fighter.
+/* NULLSPUR · Schüsse, Treffer und Punkte im Wellenmodus
+   Bindet das gemeinsame Kampfsystem (js/combat.js) an die runde Arena an: Strahltest gegen
+   Boden, Säulen, Kern und Geländer, Schadensregel und Punktevergabe.
    Klassisches Skript: window.ProjectileManager */
 (function () {
-  // Punktwerte: Aus der Konfiguration lesen (config.js ist fremdbesitzt), mit
-  // Rückfallwerten, falls die Felder fehlen. hitPoints wird pro Treffer aufs
-  // Fighter-Objekt des Schützen geschrieben (Scoreboard-Feld 'score'),
-  // killBonus zusätzlich bei Toden. Die Kill-Punkte des Spielers addiert match.js
-  // separat über registerKill (killPoints) – gleiche Quelle, gleiche Werte.
-  const _sc = (window.SPECONFIG && window.SPECONFIG.scoring) || {};
+  const CFG = window.SPECONFIG, _sc = (CFG && CFG.scoring) || {};
   const SCORES = {
     hit: _sc.hitPoints != null ? _sc.hitPoints : 10,
     kill: _sc.killBonus != null ? _sc.killBonus : (_sc.killPoints != null ? _sc.killPoints : 100)
   };
+  let uid = 0;
 
+  /* opts: { T, scene, camera, arena, input, hudRoot, dust, getPlayer(), onHit(owner, victim, damage, result, info), onWeapon(name), onAmmo(load) } */
   function ProjectileManager(opts) {
-    this.T = opts.T;
-    this.scene = opts.scene;
-    this.arena = opts.arena;
-    this.projectiles = [];
-    this.fighters = []; // Liste aller Fighter (für Trefferprüfung)
+    const self = this;
+    this.T = opts.T; this.arena = opts.arena; this.fighters = []; this.time = 0; this._lastScored = '';
     this.onHit = opts.onHit || function () {};
-    this.time = 0;
+    this.combat = window.ArenaCombat.create({
+      scene: opts.scene, camera: opts.camera, input: opts.input, hudRoot: opts.hudRoot, dust: opts.dust,
+      trace: function (x, y, z, dx, dy, dz, max, out) { return self.trace(x, y, z, dx, dy, dz, max, out); },
+      ground: function () { return 0; },
+      targets: function () { return self.targets(); },
+      localId: function () { const p = opts.getPlayer(); return p ? p.uid : null; },
+      onHit: function (ownerId, g, damage, info) { self._hit(ownerId, g, damage, info); },
+      onWeapon: opts.onWeapon, onAmmo: opts.onAmmo
+    });
   }
 
   ProjectileManager.prototype.setFighters = function (fighters) {
     this.fighters = fighters;
+    fighters.forEach(function (f) { if (f.uid == null) f.uid = ++uid; });
   };
 
-  ProjectileManager.prototype.fire = function (owner, shotDef, origin, dir) {
-    // Nutze GC.FX für die visuelle Effect – mit Budget: jeder Schuss erzeugt
-    // Spritzer + Punktlicht; bei Dauerfeuer würde sonst die Füllrate/Draw-Call-
-    // Zahl explodieren. Ab 10 gleichzeitigen Effekten nur noch Ton + Logik.
-    if (window.GC && GC.FX && GC.FX.fire && (!GC.FX.count || GC.FX.count() < 10)) {
-      GC.FX.fire(shotDef, origin, dir);
+  ProjectileManager.prototype.targets = function () {
+    const list = this._list || (this._list = []); list.length = 0;
+    for (const f of this.fighters) if (f.alive) list.push(f.tg || (f.tg = { id: f.uid, pos: f.pos, ref: f, team: f.isPlayer ? null : 'bots', get alive() { return f.alive; } }));
+    return list;
+  };
+
+  // Strahl gegen die Arena-Geometrie (analytisch). out.cam: Kamera bleibt innerhalb des Geländers.
+  ProjectileManager.prototype.trace = function (x, y, z, dx, dy, dz, max, out) {
+    const A = CFG.arena; let best = Infinity, kind = 0, px = 0, pz = 0;
+    if (dy < -1e-6) { const t = -y / dy; if (t >= 0 && t <= max) { best = t; kind = 1; } }
+    const a = dx * dx + dz * dz;
+    if (a > 1e-8) {
+      for (const p of this.arena.pillars) {
+        const ox = x - p.x, oz = z - p.z, b = ox * dx + oz * dz, c = ox * ox + oz * oz - p.radius * p.radius, D = b * b - a * c;
+        if (D <= 0) continue; const t = c < 0 ? 0 : (-b - Math.sqrt(D)) / a, h = y + dy * t;
+        if (t >= 0 && t < best && t <= max && h < A.pillarHeight) { best = t; kind = 2; px = p.x; pz = p.z; }
+      }
+      const R = A.radius - 0.1, b = x * dx + z * dz, c = x * x + z * z - R * R, D = b * b - a * c;
+      if (c < 0) { const t = (-b + Math.sqrt(D)) / a; if (t < best && t <= max && (out && out.cam || y + dy * t < A.wallHeight)) { best = t; kind = 3; } }
+      else if (x * x + z * z > 3600 || (out && out.cam)) { best = 0; kind = 4; }
     }
-    if (window.GC && GC.Sound && GC.Sound.play && shotDef.sound) {
-      GC.Sound.play(shotDef.sound);
+    // Schwebender Kern
+    const cy = A.centerCoreRadius + 0.5, oy = y - cy, r = A.centerCoreRadius * 0.95, b3 = x * dx + oy * dy + z * dz, c3 = x * x + oy * oy + z * z - r * r, D3 = b3 * b3 - c3;
+    if (D3 > 0) { const t = c3 < 0 ? 0 : -b3 - Math.sqrt(D3); if (t >= 0 && t < best && t <= max) { best = t; kind = 5; } }
+    if (!kind) return Infinity;
+    if (out) {
+      const hx = x + dx * best, hy = y + dy * best, hz = z + dz * best; out.ground = kind === 1; out.edge = kind === 4;
+      if (kind === 1) out.n.set(0, 1, 0); else if (kind === 2) out.n.set(hx - px, 0, hz - pz).normalize(); else if (kind === 5) out.n.set(hx, hy - cy, hz).normalize(); else out.n.set(-hx, 0, -hz).normalize();
     }
-
-    const speed = shotDef.speed || 48;
-    const life = shotDef.life || 1.0;
-    this.projectiles.push({
-      owner: owner,
-      pos: origin.clone(),
-      dir: dir.clone().normalize(),
-      speed: speed,
-      life: life,
-      age: 0,
-      damage: owner.damage || 3,
-      color: shotDef.color || 0xffffff,
-      type: shotDef.type || 'bolt'
-    });
+    return best;
   };
 
-  ProjectileManager.prototype.update = function (dt, now) {
-    this.time = now;
-    for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const p = this.projectiles[i];
-      p.age += dt;
-      const step = p.speed * dt;
-      const nextPos = p.pos.clone().addScaledVector(p.dir, step);
-
-      // Arena-Begrenzung prüfen
-      const distFromCenter = Math.sqrt(nextPos.x * nextPos.x + nextPos.z * nextPos.z);
-      if (distFromCenter > this.arena.radius || nextPos.y < 0 || p.age >= p.life) {
-        this.projectiles.splice(i, 1);
-        continue;
-      }
-
-      // Säulen-Treffer als Segment-Test gegen Zylinder (vermeidet Tunneling).
-      let hitPillar = false;
-      const sx = nextPos.x - p.pos.x, sz = nextPos.z - p.pos.z;
-      const segLenSq = sx * sx + sz * sz;
-      for (const pillar of this.arena.pillars) {
-        let t = 0;
-        if (segLenSq > 0.0001) {
-          t = ((pillar.x - p.pos.x) * sx + (pillar.z - p.pos.z) * sz) / segLenSq;
-          t = Math.max(0, Math.min(1, t));
-        }
-        const closestX = p.pos.x + sx * t, closestZ = p.pos.z + sz * t;
-        const closestY = p.pos.y + (nextPos.y - p.pos.y) * t;
-        const dx = closestX - pillar.x, dz = closestZ - pillar.z;
-        if (dx * dx + dz * dz < pillar.radius * pillar.radius && closestY < 4.2) {
-          hitPillar = true;
-          break;
-        }
-      }
-      if (hitPillar) {
-        this.projectiles.splice(i, 1);
-        continue;
-      }
-
-      // Fighter-Treffer prüfen (Segment-Test für hohe Geschwindigkeiten)
-      let hitFighter = null;
-      for (const f of this.fighters) {
-        if (f === p.owner || !f.alive) continue;
-        // Abstand vom Segment (p.pos -> nextPos) zum Fighter-Zentrum
-        const fx = f.pos.x, fz = f.pos.z;
-        const fy = f.pos.y + 1.0;
-        const radius = 0.6;
-        // Projektion des Fighters auf das Segment
-        const sx = nextPos.x - p.pos.x, sz = nextPos.z - p.pos.z;
-        const segLenSq = sx * sx + sz * sz;
-        let t = 0;
-        if (segLenSq > 0.0001) {
-          t = ((fx - p.pos.x) * sx + (fz - p.pos.z) * sz) / segLenSq;
-          t = Math.max(0, Math.min(1, t));
-        }
-        const closestX = p.pos.x + sx * t;
-        const closestZ = p.pos.z + sz * t;
-        const closestY = p.pos.y + (nextPos.y - p.pos.y) * t;
-        const dx = closestX - fx, dz = closestZ - fz, dy = closestY - fy;
-        if (dx * dx + dz * dz < radius * radius && Math.abs(dy) < 1.2) {
-          hitFighter = f;
-          break;
-        }
-      }
-
-      if (hitFighter) {
-        const result = hitFighter.takeDamage(p.damage, now);
-        if (result) {
-          // Punkte für den Schützen: jeder Treffer gibt hitPoints, der Tod des
-          // Ziels killBonus. Geschieht VOR onHit, damit die Werte auch dann
-          // gesetzt sind, wenn der Tod (onKilled/registerKill) schon gezählt hat.
-          const owner = p.owner;
-          if (owner && typeof owner.score === 'number') {
-            owner.score += SCORES.hit;
-            if (result === 'killed') {
-              owner.score += SCORES.kill;
-              // Bot-Kills zählt hier (match.registerKill ignoriert Nicht-Spieler
-              // als Täter); Spieler-Kills zählt registerKill über killer.kills++.
-              if (!owner.isPlayer) owner.kills++;
-            }
-          }
-          this.onHit(p.owner, hitFighter, p.damage, result);
-        }
-        this.projectiles.splice(i, 1);
-        continue;
-      }
-
-      p.pos.copy(nextPos);
+  ProjectileManager.prototype._byId = function (id) { for (const f of this.fighters) if (f.uid === id) return f; return null; };
+  ProjectileManager.prototype._hit = function (ownerId, g, damage, info) {
+    const owner = this._byId(ownerId), victim = g.ref, result = victim.takeDamage(damage, this.time);
+    // Punkte je Schuss und Ziel nur einmal (Schrot zählt nicht zehnfach)
+    const key = info.shot + ':' + g.id, first = key !== this._lastScored; this._lastScored = key;
+    if (result && owner) {
+      if (first) owner.score += SCORES.hit;
+      if (result === 'killed') { owner.score += SCORES.kill; if (!owner.isPlayer) owner.kills++; }
     }
+    if (owner && owner.isPlayer) this.combat.confirm(g, result ? damage : 0, info, result === 'killed');
+    if (result) this.onHit(owner, victim, damage, result, info, first);
   };
 
-  ProjectileManager.prototype.clear = function () {
-    this.projectiles = [];
-    if (window.GC && GC.FX && GC.FX.clear) GC.FX.clear();
-  };
+  ProjectileManager.prototype.update = function (dt, now) { this.time = now; this.combat.update(dt); };
+  ProjectileManager.prototype.clear = function () { this.combat.clear(); if (window.GC && GC.FX && GC.FX.clear) GC.FX.clear(); };
 
-  // Für Tests/Anzeige: Punkte pro Treffer (game.js spiegelt sie ins Match).
   window.ProjectileManager = ProjectileManager;
-  window.ProjectileManager.hitPoints = SCORES.hit;
-  window.ProjectileManager.killBonus = SCORES.kill;
+  ProjectileManager.hitPoints = SCORES.hit;
+  ProjectileManager.killBonus = SCORES.kill;
 })();

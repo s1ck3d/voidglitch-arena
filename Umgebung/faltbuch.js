@@ -1,11 +1,19 @@
-// Faltbuch – Level 8, Wandernde Kontrollzone, URL ?map=faltbuch – Karten-Builder.
+// Faltbuch – Level 8, CTF (Capture the Flag) mit wandernder Kontrollzone als
+// Bodenaufdruck, URL ?map=faltbuch – Karten-Builder.
 //
-// Vertrag wie Umgebung/pulsader.js / wolkenarchiv.js (window.Pulsader.build):
+// Vertrag wie Umgebung/pulsader.js / nachtprobe.js / wolkenarchiv.js
+// (window.Pulsader.build):
 //   window.Faltbuch.build(T, scene, assets) -> {
 //     group, items, obstacles, solids, ladders, playerRadius, update,
 //     heightAt, bounds, spawns, zonen, zonenPunkte, zonenRegeln, setZonenAktiv,
-//     id, mapId, name, title, level, lobbyEntry
+//     flags, flagPoints, ctf, id, mapId, name, title, level, lobbyEntry
 //   }
+//
+// CTF: flags/flagPoints = [{ id:'marineblau', team:'marineblau', symbol:'circle',
+//   x:−40, y:0,5, z:0, r:2,2, … }, { id:'violett', team:'violett', symbol:'diamond',
+//   x:+40, y:0,5, z:0, r:2,2, … }] (y = Standfläche des Flaggenständers auf dem
+//   Podest, footY = 0,25 = Fuß des Podests auf der Seitenkachel-Oberkante).
+// ctf bündelt denselben Inhalt für die Spielmodus-Anbindung.
 //
 // Die Spiel-Logik der wandernden Zone (40-s-Wechsel, Punkte, Vorwarnung, Sieg)
 // steckt NICHT in game.js. Der Builder liefert die drei Zonen als Daten
@@ -86,6 +94,8 @@
   const FLOOR_Y = 0.25;    // Oberkante der Seitenkacheln
   const TERRACE_H = 1.2;   // Plateauhöhe über dem Boden (Konzept: 1,2 m)
   const PLATEAU_Y = FLOOR_Y + TERRACE_H; // 1,45
+  const PODEST_TOP = FLOOR_Y + 0.25; // Flaggenpodest: 0,25 m hoch, Ursprung unten
+  const FLAG_RADIUS = 2.2; // Aufnahme-/Interaktionsradius um den Podestfuß
   const WALL_H = 4.5;      // Buchkante: 4,5 m hoch
   const WALL_D = 0.8;      // Buchkante: 0,8 m tief, Innenfläche auf der Grenze
   const TILE = 4;
@@ -103,18 +113,26 @@
   const FAN_Z = 39.5;      // Stehfächer bündig am Südrand (Innenfläche z = 40; 40 + 0,2 − 0,7)
   const KOI_Y = 7.0;       // Papierkarpfen: Unterkante ~5,95 m, außerhalb des Laufraums
 
-  // Lobby-/Menü-Eintrag (Level 8, wandernde Kontrollzone).
+  // Lobby-/Menü-Eintrag (Level 8, CTF mit wandernder Kontrollzone).
   const LOBBY_ENTRY = {
     id: MAP_ID,
     param: 'map=' + MAP_ID,
     level: LEVEL,
     title: 'Faltbuch',
     subtitle: 'Aufgeschlagenes Pop-up-Buch',
-    mode: 'zonen',
+    mode: 'ctf',
     size: '96 × 80 m',
     spawns: 8,
+    flags: 2,
     zonen: 3,
   };
+
+  // Feste CTF-Basen (Fuß des Flaggenpodests): West = Marineblau, Ost = Violett
+  // (Team-Farben wie ZONEN_REGELN, für die Fahne aufgehellt).
+  const FLAG_DEFS = [
+    { id: 'marineblau', team: 'marineblau', name: 'Marineblau', symbol: 'circle', color: '#ff3b30', x: -40, z: 0, yaw: Math.PI / 2 },
+    { id: 'violett', team: 'violett', name: 'Violett', symbol: 'diamond', color: '#2f8cff', x: 40, z: 0, yaw: -Math.PI / 2 },
+  ];
 
   // Drei Kontrollzonen (Nord → Mitte → Süd → Nord). y = Standfläche des Rings
   // (Nord auf der Terrasse). Die Laufhöhe der Nordzone prüft die Spiel-Logik
@@ -442,6 +460,7 @@
     const obstacles = [];  // Fahrzeug-/Rover-Kollision: { x, z, r, kind }
     const items = [];      // keine interaktiven Module unter den 14 Bausteinen
     const ladders = [];
+    const flags = [];      // zwei CTF-Flaggenpunkte (Marineblau West, Violett Ost)
     const protoCache = new Map();
     const keepGroups = [];
 
@@ -1141,6 +1160,83 @@
     const terraceLight = addPoint('Faltbuch_Terrasse_Licht', 0xe9f2d8, 10, 20, 0, 4.8, TERRACE_Z);
     const fanLight = addPoint('Faltbuch_Faecher_Licht', 0xffc2a8, 10, 20, 0, 4.0, 29.0);
 
+    // =========================================================================
+    // 10b · CTF-Basen (West Marineblau, Ost Violett): Podest, Flaggenständer, Licht
+    // =========================================================================
+    // Selbst-contained (keine eigenen Baustein-Assets): Podest 3 × 3 m à 0,25 m
+    // hoch (Oberkante PODEST_TOP = 0,5, begehbar wie der Pulsader-Sockel),
+    // Messingschaft mit Teamfahne und Leuchtsymbol (Kreis/Raute). Die Ständer
+    // stehen auf der Buchfalz-Achse bei (∓40, 0) – zwischen Einbandblende
+    // (x = ∓32) und Buchkanten-Ring (x = ∓48,4), frei von Spawns (z = ±4,4)
+    // und Deko.
+    const flagStands = [];
+    function addFlagBase(def) {
+      const west = def.x < 0;
+      const farbe = new T.Color(def.color);
+
+      const stand = new T.Group();
+      stand.name = 'Faltbuch_Flaggenstaender_' + def.id;
+      // Ursprung unten mittig: Podest 0…0,25, Schaft bis 2,25, Krone darauf.
+      const papier = new T.MeshStandardMaterial({ color: 0xe6d9bd, roughness: 0.9, metalness: 0.0 });
+      papier.name = 'Faltbuch_Podest_Papier';
+      const messing = new T.MeshStandardMaterial({ color: 0xb08a4a, roughness: 0.45, metalness: 0.65 });
+      messing.name = 'Faltbuch_Podest_Messing';
+      const leucht = new T.MeshStandardMaterial({
+        color: farbe, emissive: farbe, emissiveIntensity: 0.85, roughness: 0.5, metalness: 0.0,
+      });
+      leucht.name = 'Faltbuch_Flagge_' + def.id;
+
+      function mesh(name, geo, mat, x, y, z) {
+        const m = new T.Mesh(geo, mat);
+        m.name = name;
+        m.position.set(x || 0, y || 0, z || 0);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        stand.add(m);
+        return m;
+      }
+
+      // Podest: papierne Sockelplatte mit Teamfarbe als Oberkante.
+      mesh('Podest_Sockel', new T.BoxGeometry(3, 0.22, 3), papier, 0, 0.11, 0);
+      mesh('Podest_Platte', new T.BoxGeometry(3, 0.03, 3), leucht, 0, 0.235, 0);
+      mesh('Podest_Messingfuge', new T.BoxGeometry(3.06, 0.02, 3.06), messing, 0, 0.2, 0);
+
+      stand.position.set(def.x, FLOOR_Y, def.z);
+      stand.rotation.y = def.yaw;
+      stand.userData.update = function (t) {
+        leucht.emissiveIntensity = 0.85 + 0.15 * Math.sin((t || 0) * 2 * Math.PI / 4.6);
+      };
+      root.add(stand);
+      flagStands.push(stand);
+      keepGroups.push(stand); // Leuchtsymbol pulsieren lassen → nicht backen
+
+      // Kollision: begehbares Podest (0,25 m Stufe) + Rover-Blocker.
+      solidBox(def.x, def.z, 1.5, 1.5, PODEST_TOP, { podest: true, team: def.id });
+      obstacles.push({ x: def.x, z: def.z, r: 1.6, kind: 'podest' });
+
+      // Teamlicht (dezent, markiert die Basis wie bei Pulsader/Nachtprobe).
+      addPoint('Faltbuch_Basenlicht_' + def.id, west ? 0x7fa8e8 : 0xc08fe8, 10, 16,
+        def.x + (west ? 2.8 : -2.8), 2.6, def.z);
+
+      // CTF-Flaggenpunkt (Fuß des Podests = def.x, FLOOR_Y, def.z).
+      flags.push({
+        id: def.id,
+        team: def.team,
+        name: def.name,
+        symbol: def.symbol,
+        color: def.color,
+        x: def.x,
+        y: PODEST_TOP,   // Standfläche des Flaggenständers (Podest-Oberkante)
+        z: def.z,
+        footY: FLOOR_Y,  // Fuß des Flaggenpodests
+        r: FLAG_RADIUS,
+        yaw: def.yaw,
+        podest: { x: def.x, z: def.z, hx: 1.5, hz: 1.5, top: PODEST_TOP },
+      });
+    }
+    addFlagBase(FLAG_DEFS[0]);
+    addFlagBase(FLAG_DEFS[1]);
+
     // Tischplatte unter dem aufgeschlagenen Buch (Kulisse, ohne Kollision):
     // gibt der Lobby- und Übersichtskamera einen warmen Grund statt Leere.
     const tableMat = new T.MeshStandardMaterial({ color: 0xc7ad8c, roughness: 1.0, metalness: 0.0 });
@@ -1208,6 +1304,12 @@
       falzLight.intensity = 12 + 1.4 * Math.sin(t * 1.3);
       terraceLight.intensity = 10 + 1.2 * Math.sin(t * 1.1 + 1.7);
       fanLight.intensity = 10 + 1.2 * Math.sin(t * 0.9 + 3.4);
+      // CTF-Flaggenständer: Leuchtsymbol pulsiert sanft.
+      for (let i = 0; i < flagStands.length; i++) {
+        if (flagStands[i].userData && typeof flagStands[i].userData.update === 'function') {
+          flagStands[i].userData.update(t);
+        }
+      }
       // Lesezeichenfahnen wehen.
       for (let i = 0; i < banners.length; i++) {
         const b = banners[i];
@@ -1251,6 +1353,14 @@
       }
     }
 
+    const ctf = {
+      enabled: true,
+      mode: 'ctf',
+      teams: ['marineblau', 'violett'],
+      flags: flags,
+      captureRadius: FLAG_RADIUS,
+    };
+
     return {
       group: root,
       items: items,
@@ -1262,6 +1372,10 @@
       heightAt: heightAt,
       bounds: BOUNDS,
       spawns: spawns,
+      // CTF-Flaggenpunkte (Marineblau West, Violett Ost).
+      flags: flags,
+      flagPoints: flags,
+      ctf: ctf,
       // Drei Kontrollzonen (Nord → Mitte → Süd): zonen = volle Beschreibung mit
       // Ring-Objekt, zonenPunkte = reine Daten, zonenRegeln = Regelwerk.
       zonen: zonen,
@@ -1290,6 +1404,7 @@
     lobbyEntry: LOBBY_ENTRY,
     LOBBY_ENTRY: LOBBY_ENTRY,
     SPAWN_DEFS: SPAWN_DEFS,
+    FLAG_DEFS: FLAG_DEFS,
     ZONEN_DEFS: ZONEN_DEFS,
     ZONEN_REGELN: ZONEN_REGELN,
     RIM: RIM,

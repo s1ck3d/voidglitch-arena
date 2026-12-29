@@ -974,7 +974,21 @@
     const pultById = {};
     const muldeById = {};
 
+    // Großes Gepäckband als liegende Acht: unten 0,7 m hoch (aufspringen, mitfahren), in der Mitte
+    // steigt ein Strang auf Steghöhe und kreuzt über den anderen und über den Wartungssteg.
+    const acht = window.ArenaBelt.create(T, {
+      width: 3.4, speed: 2.6,
+      path: function (u) {
+        const a = u * Math.PI * 2, d = Math.abs(a - Math.PI / 2) * 72, k = Math.max(0, Math.min(1, (d - 7) / 24)), s = 1 - k * k * (3 - 2 * k);
+        return { x: 52 * Math.cos(a), y: 0.7 + (STEG_Y + 0.05 - 0.7) * s, z: 27 * Math.sin(2 * a) };
+      },
+      keepFree: function (x, z, y) { return Math.abs(x) < 5.5 && y > 3.5; },
+    });
+    root.add(acht.group); markNoBake(acht.group);
+    acht.solids.forEach(function (s) { solids.push(s); });
+
     for (const st of STATION_DEFS) {
+      if (st.id === 'mitte') continue; // hier kreuzt sich die Acht
       const z0 = st.z;
 
       // --- Sortierweiche (frisch: setRoute/getRoute/setLandmark/placeLuggage) ---
@@ -1033,7 +1047,7 @@
         // --- Auslaufband 20 × 1 × 4,8 (frisch: setBeltTravel/getCargoPosition) ---
         const bg = fresh(A.auslaufband, 'auslaufband', sx * BELT_X, z0, 0, { variant: variant, scale: WORLD_SCALE });
         solidBox(sx * BELT_X, z0, BELT_HX, BELT_HZ, BELT_TOP, {
-          wall: true, walk: false, auslaufband: true, bandId: id, station: st.id, seite: seite, variant: variant,
+          auslaufband: true, belt: { vx: sx * BELT_SPEED, vz: 0 }, bandId: id, station: st.id, seite: seite, variant: variant,
         });
         obstacleBox(sx * BELT_X, z0, 0, BELT_HX, BELT_HZ, 'auslaufband');
         const bud = bg.userData || {};
@@ -1046,7 +1060,7 @@
           breite: BELT_BREITE, tiefe: BELT_TIEFE, hoehe: BELT_HOEHE, oben: BELT_TOP,
           richtung: [sx, 0, 0], cargoDirection: bud.cargoDirection || { x: sx, y: 0, z: 0 },
           bandOberflaecheY: bud.beltSurfaceY != null ? bud.beltSurfaceY : 0.82,
-          bewegtSpieler: false, movesPlayers: false,
+          bewegtSpieler: true, movesPlayers: true,
           start: { x: r6(sx * 14), y: 1, z: z0 }, ziel: { x: r6(sx * 34), y: 1, z: z0 },
           mesh: bg,
           setBeltTravel: function (distance) { bg.setBeltTravel(distance); return distance; },
@@ -1515,6 +1529,7 @@
         const L = lichter[i];
         L.light.intensity = L.base + L.amp * Math.sin(t * L.speed + L.phase);
       }
+      acht.update(d);
       beltTravel += d * BELT_SPEED;
       for (let i = 0; i < auslaufbaender.length; i++) {
         if (auslaufbaender[i].mesh.setBeltTravel) auslaufbaender[i].mesh.setBeltTravel(beltTravel);

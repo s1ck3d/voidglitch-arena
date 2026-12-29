@@ -1,10 +1,10 @@
-// Lichtspiel – Level 10, Doppelbelichtung, URL ?map=lichtspiel – Karten-Builder.
+// Lichtspiel – Level 10, Capture the Flag (CTF), URL ?map=lichtspiel – Karten-Builder.
 //
 // Vertrag wie Umgebung/tiefbecken.js (window.Tiefbecken.build) bzw.
 // Umgebung/faltbuch.js (window.Faltbuch.build):
 //   window.Lichtspiel.build(T, scene, assets) -> {
 //     group, items, obstacles, solids, ladders, playerRadius, update,
-//     heightAt, bounds, spawns,
+//     heightAt, bounds, spawns, flags, flagPoints, ctf,
 //     pulte, pultePunkte, belichtungRegeln,
 //     setPultFortschritt, setPultAnzeige,
 //     id, mapId, name, title, level, lobbyEntry
@@ -165,17 +165,17 @@
     return out;
   })(); // 32 Module bei x = ±2, ±6, …, ±62
 
-  // Lobby-/Menü-Eintrag (Level 10, Doppelbelichtung).
+  // Lobby-/Menü-Eintrag (Level 10, CTF).
   const LOBBY_ENTRY = {
     id: MAP_ID,
     param: 'map=' + MAP_ID,
     level: LEVEL,
     title: 'Lichtspiel',
     subtitle: 'Ehemaliges Stummfilmstudio',
-    mode: 'doppelbelichtung',
+    mode: 'ctf',
     size: '128 × 96 m',
     spawns: 8,
-    pulte: 4,
+    flags: 2,
   };
 
   // Teams: West trägt Kobalt/Kreis (a), Ost Mint/Raute (b).
@@ -254,6 +254,26 @@
     { x: 54, z: 3.6, yaw: -Math.PI / 2, team: 'mint' },
     { x: 58, z: 3.6, yaw: -Math.PI / 2, team: 'mint' },
   ];
+
+  // CTF-Basen (Level 10 als Capture the Flag): je ein Flaggenpunkt vor der
+  // Spawn-Blende (Blende bei x = ±50, 4 m davor im Arenaraum). Sockel 3 m
+  // rund, 0,25 m hoch (begehbar, STEP_UP = 0,5 m); Flaggenradius 2,2 m um
+  // (∓46, 0). Die Blende steht damit als Kulisse hinter der Flagge und
+  // verdeckt sie nicht, wie in nachtprobe/pulsader (Flaggen in offener Fläche
+  // vor der Spawn-Zone).
+  const CTF_FLAG_X = 46;
+  const CTF_PLINTH_H = 0.25;
+  const CTF_PLINTH_R = 1.5;
+  const CTF_FLAG_RADIUS = 2.2;
+  const FLAG_DEFS = TEAM_DEFS.map(function (t) {
+    const west = t.seite === 'west';
+    return {
+      id: t.id, team: t.id, name: t.name, symbol: t.symbol, color: west ? '#ff3b30' : '#2f8cff',
+      x: west ? -CTF_FLAG_X : CTF_FLAG_X,
+      z: 0,
+      yaw: west ? Math.PI / 2 : -Math.PI / 2,
+    };
+  });
 
   // Requisitenstapel: 180°-Paare ((x, z, yaw) → (−x, −z, yaw + π)). Nord =
   // Transportkisten (Variante a), Süd = verhüllte Möbel (Variante b).
@@ -969,6 +989,7 @@
     const obstacles = [];  // Fahrzeug-/Rover-Kollision: { x, z, r, kind }
     const items = [];      // keine interaktiven Module unter den 14 Bausteinen
     const ladders = [];
+    const flags = [];      // zwei CTF-Flaggenpunkte (Kobalt West, Mint Ost)
     const protoCache = new Map();
     const keepGroups = [];
 
@@ -1572,6 +1593,78 @@
     root.add(lightHolder);
     keepGroups.push(lightHolder);
 
+    // =========================================================================
+    // 10a · CTF-Basen (Kobalt West, Mint Ost): Sockel, Flaggenständer, Teamlicht
+    // =========================================================================
+    // Selbstgebaut (keine Flaggen-Assets in lichtspiel): runder 3-m-Sockel
+    // (0,25 m hoch, begehbar, STEP_UP = 0,5 m) + Stange + Tuch in Teamfarbe mit
+    // Teamzeichen. Die Basen liegen im offenen Arenaraum 4 m vor der Blende
+    // (Blende x = ±50, Flagge x = ±46): Sockelrand ±44,5…±47,5, also 2,5 m Luft
+    // zur Blende und gut sichtbar aus dem Spielfeld — wie in nachtprobe/pulsader,
+    // wo die Flaggen vor der Spawn-Zone stehen. Abstand zu den Spawn-Ankern
+    // |x| = 54/58, z = ±3,6: 8,8 m bzw. 12,6 m > r = 2,2 m (kein Auto-Capture).
+    // Die Kameraschienen-Abdrücke liegen im 4-m-Raster (x = ±44, ±48), also
+    // nicht auf ±46.
+    const flagPoleH = 3.1;
+    function addFlagBase(def) {
+      const grp = new T.Group();
+      grp.name = 'Lichtspiel_Flagge_' + def.team;
+      grp.position.set(def.x, FLOOR_Y, def.z);
+      grp.rotation.y = def.yaw;
+      const teamColor = new T.Color(def.color);
+
+      // Sockel (rund, begehbar)
+      const plinthMat = new T.MeshStandardMaterial({ color: 0x241f1c, roughness: 0.9, metalness: 0.1 });
+      plinthMat.name = 'Lichtspiel_Flaggensockel_' + def.team;
+      const plinth = new T.Mesh(new T.CylinderGeometry(CTF_PLINTH_R, CTF_PLINTH_R + 0.08, CTF_PLINTH_H, 32), plinthMat);
+      plinth.position.y = CTF_PLINTH_H / 2;
+      plinth.castShadow = true;
+      plinth.receiveShadow = true;
+      grp.add(plinth);
+
+      // Teamfarbener Ring auf dem Sockelrand
+      const ringMat = new T.MeshStandardMaterial({ color: teamColor, roughness: 0.5, metalness: 0.3, emissive: teamColor, emissiveIntensity: 0.35 });
+      ringMat.name = 'Lichtspiel_Flaggenring_' + def.team;
+      const ring = new T.Mesh(new T.TorusGeometry(CTF_PLINTH_R - 0.22, 0.06, 8, 40), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = CTF_PLINTH_H + 0.01;
+      grp.add(ring);
+
+      root.add(grp);
+      keepGroups.push(grp);
+
+      // Dezentes Teamlicht markiert die Basis
+      const light = new T.PointLight(teamColor, 7, 12, 2);
+      light.name = 'Lichtspiel_Basenlicht_' + def.team;
+      light.position.set(def.x, FLOOR_Y + 2.3, def.z);
+      lightHolder.add(light);
+
+      // Kollision: Sockel begehbar (cyl), Stange blockiert (walk: false)
+      solids.push({
+        shape: 'cyl', x: def.x, z: def.z, r: CTF_PLINTH_R, walkR: CTF_PLINTH_R,
+        top: FLOOR_Y + CTF_PLINTH_H, far: CTF_PLINTH_R, podest: true, team: def.team,
+      });
+      obstacles.push({ x: def.x, z: def.z, r: CTF_PLINTH_R + 0.1, kind: 'flag-podest' });
+
+      // CTF-Flaggenpunkt (y = Standfläche der Stange auf dem Sockel).
+      flags.push({
+        id: def.id,
+        team: def.team,
+        name: def.name,
+        symbol: def.symbol,
+        color: def.color,
+        x: def.x,
+        y: FLOOR_Y + CTF_PLINTH_H,
+        z: def.z,
+        footY: FLOOR_Y,
+        r: CTF_FLAG_RADIUS,
+        yaw: def.yaw,
+        plinth: { x: def.x, z: def.z, hx: CTF_PLINTH_R, hz: CTF_PLINTH_R, top: FLOOR_Y + CTF_PLINTH_H },
+      });
+    }
+    addFlagBase(FLAG_DEFS[0]);
+    addFlagBase(FLAG_DEFS[1]);
+
     function addPoint(name, color, intensity, distance, x, y, z) {
       const light = new T.PointLight(color, intensity, distance, 2);
       light.name = name;
@@ -1911,6 +2004,17 @@
       }
     }
 
+    // CTF-Spielmodus: game.js aktiviert Capture the Flag, sobald die Karte
+    // flags/flagPoints/ctf liefert (Punkte, Aufnehmen, Zurücktragen, 15-s-
+    // Zuschauen und HUD laufen ohne Karten-Code).
+    const ctf = {
+      enabled: true,
+      mode: 'ctf',
+      teams: TEAM_DEFS.map(function (t) { return t.id; }),
+      flags: flags,
+      captureRadius: CTF_FLAG_RADIUS,
+    };
+
     return {
       group: root,
       items: items,
@@ -1922,6 +2026,10 @@
       heightAt: heightAt,
       bounds: BOUNDS,
       spawns: spawns,
+      // CTF-Flaggenpunkte (Kobalt West, Mint Ost) + Spielmodus-Anbindung.
+      flags: flags,
+      flagPoints: flags,
+      ctf: ctf,
       // Vier Lichtpulte: pulte = volle Beschreibung mit Modell-Objekten,
       // pultePunkte = reine Daten, belichtungRegeln = Regelwerk der Doppelbelichtung.
       pulte: pulte,
@@ -1953,6 +2061,8 @@
     SPAWN_DEFS: SPAWN_DEFS,
     PULTE_DEFS: PULTE_DEFS,
     TEAM_DEFS: TEAM_DEFS,
+    FLAG_DEFS: FLAG_DEFS,
+    CTF_FLAG_RADIUS: CTF_FLAG_RADIUS,
     PROP_DEFS: PROP_DEFS,
     BELICHTUNG_REGELN: BELICHTUNG_REGELN,
     TRACK_X: TRACK_X,

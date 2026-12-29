@@ -25,9 +25,9 @@
   const storedWeapon = localStorage.getItem('nullspur-weapon');
   const storedName = localStorage.getItem('nullspur-player-name');
   const validChars = window.TritonLobby.CHAR_IDS;
-  const validWeapons = ['Wespenstich', 'Drossel', 'Langeder Atempause'];
+  const validWeapons = ['Wespenstich', 'Drossel', 'Langeder Atempause', 'Donnerkeil'];
   // Karten-/Levelnamen gelten als Eigennamen und werden nicht übersetzt.
-  const MAP_NAMES = { moonbase: 'Mondlandschaft', glutwerk: 'Glutwerk 04', wueste: 'Desert Wasteland', insel: 'Insel-Dschungel', nachtprobe: 'CTF-Nachtprobe', wolkenarchiv: 'Wolkenarchiv', pulsader: 'CTF-Pulsader', faltbuch: 'Faltbuch', tiefbecken: 'Tiefbecken', lichtspiel: 'Lichtspiel', scherbenhof: 'Scherbenhof', klanggarten: 'Klanggarten', schneekehre: 'Schneekehre', siegelbank: 'Siegelbank', meridian: 'Fernmaß', freifahrt: 'Freifahrt', ruecklauf: 'Rücklauf', pegelwerk: 'Pegelwerk' };
+  const MAP_NAMES = { moonbase: 'Mondlandschaft', glutwerk: 'Glutwerk 04', wueste: 'Desert Wasteland', insel: 'Insel-Dschungel', nachtprobe: 'CTF-Nachtprobe', wolkenarchiv: 'Wolkenarchiv', pulsader: 'CTF-Pulsader', faltbuch: 'CTF-Faltbuch', tiefbecken: 'Tiefbecken', lichtspiel: 'CTF-Lichtspiel', scherbenhof: 'CTF-Scherbenhof', klanggarten: 'Klanggarten', schneekehre: 'CTF-Schneekehre', siegelbank: 'Siegelbank', meridian: 'Fernmaß', freifahrt: 'Freifahrt', ruecklauf: 'Rücklauf', pegelwerk: 'CTF-Pegelwerk' };
   const storedMap = localStorage.getItem('nullspur-map');
   lobby.setIdentity({
     name: storedName || defaultName,

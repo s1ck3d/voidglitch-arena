@@ -1,11 +1,13 @@
-// Pegelwerk – Die Schleusenhalle – Level 18, Wassergebot, URL ?map=pegelwerk –
-// Karten-Builder.
+// Pegelwerk – Die Schleusenhalle – Level 18, Capture the Flag (CTF), URL
+// ?map=pegelwerk – Karten-Builder.
 //
 // Vertrag wie Umgebung/freifahrt.js (window.Freifahrt.build) bzw.
-// Umgebung/ruecklauf.js (window.Ruecklauf.build):
+// Umgebung/ruecklauf.js (window.Ruecklauf.build) und den CTF-Karten
+// Umgebung/nachtprobe.js / Umgebung/pulsader.js:
 //   window.Pegelwerk.build(T, scene, assets) -> {
 //     group, items, obstacles, solids, ladders, playerRadius, update,
 //     heightAt, bounds, spawns,
+//     flags, flagPoints, ctf,                     (CTF: Petrol West, Koralle Ost)
 //     druckpulte (alias pulte), pegelrohre (alias rohre),
 //     rundenanzeigen (alias anzeigen),
 //     setAnzeige, getAnzeige, setPegel, pegelAuswerten, pegelZuruecksetzen,
@@ -15,8 +17,25 @@
 //       ausgangsblenden, kammerwaende, laufstreifen, schleusenportale,
 //       druckpulte, pegelrohre, rundenanzeigen, querkran, kranboecke,
 //       wartungskisten, kammerschilde, kammern, spawnpunkte, teams, lichter,
+//       flaggenstaende,
 //     id, mapId, name, title, level, lobbyEntry
 //   }
+//
+// CTF: Der Kampfmodus (Aufnehmen, Fallenlassen, Zurücktragen, Punkte, 15 s
+// Zuschauen) steckt generisch in Umgebung/game.js und aktiviert sich, sobald
+// build() flags/flagPoints/ctf liefert und die Spawns ein team-Feld tragen
+// (die 8 Spawns in den Pumpenhäusern haben es). flags = flagPoints =
+//   [{ id:'petrol', team:'petrol', name:'Petrol', symbol:'triangle',
+//      color:'#007F86', x:−36, y:0, z:0, footY:0, r:2,2, yaw:+π/2,
+//      plinth/podest { x:−36, z:0, hx:1,05, hz:1,05, top:0,18 } },
+//    { id:'koralle', team:'koralle', name:'Koralle', symbol:'square',
+//      color:'#FF795E', x:+36, y:0, z:0, footY:0, r:2,2, yaw:−π/2, … }]
+// – die Basen liegen in den beiden Pumpenhäusern bei (∓36, 0), y = FLOOR_Y (0).
+// ctf = { enabled:true, mode:'ctf', teams:['petrol','koralle'], flags,
+// captureRadius:2,2 }. Die Flaggenständer (runder Sockel, Stange, wehendes
+// Tuch, Teamlicht) baut der Builder selbst aus THREE-Grundkörpern (kein
+// Asset-Baustein); sie liegen in der keepGroup Pegelwerk18_Flaggen und werden
+// nicht gebacken, damit die Tücher in update() wehen können.
 //
 // Die Modus-Spiellogik des Wassergebots (8 Runden à 30 s Spielzeit + 5 s
 // Auswertung = 4:40, 6 Druckmarken je Team, 0–4 Marken je Kammer und Team,
@@ -62,6 +81,11 @@
 //              Ausgänge Nord/Süd bei z = ∓6 mit 4 m lichter Breite und 3,2 m
 //              lichter Höhe; 4 Spawn-Anker je Haus → 8 Spawns a–d West /
 //              e–h Ost: (∓38, ∓2), (∓38, ±2), (∓35, ∓2), (∓35, ±2).
+//   Flaggen    2 CTF-Flaggenständer mittig in den Pumpenhäusern bei (∓36, 0),
+//              y = 0: runder Sockel r 1,05 × 0,18 (begehbar, Solid), Stange
+//              2,5 m + Knauf, Tuch 1,3 × 0,8 m in Teamfarbe mit Symbol
+//              (West Petrol Dreieck, Ost Koralle Quadrat), Aufnahmeradius
+//              2,2 m; Tuch weht in update(), Teamlicht über der Flagge.
 //   Blenden    4 Ausgangsblenden 8 × 0,5 × 2,8 ohne Drehung bei (∓36, ±10,5);
 //              seitlich umlaufbar (|x ∓ 36| > 4,45).
 //   Wände      16 Kammerwand-Segmente 5,5 × 12 × 3,6 bei z = ±11, je 8 pro
@@ -140,6 +164,20 @@
     { id: 'ost', variant: 'b', team: 'koralle', teamName: 'Koralle', symbol: 'quadrat', color: '#FF795E', x: PUMPENHAUS_X, z: 0, yaw: 0 },
   ];
   const SPAWN_MARKER = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+
+  // CTF: Flaggenständer mittig in den Pumpenhäusern (∓36, 0). Der Sockel ist
+  // ein begehbarer runder Zylinder (r 1,05, 0,18 m hoch); das Tuch weht in der
+  // x/y-Ebene (Schauseite ±Z) und ist aus beiden Ausgängen (Nord/Süd) lesbar.
+  const FLAG_RADIUS = 2.2;                               // Aufnahme-/Interaktionsradius um den Sockel
+  const FLAG_SOCKEL_R = 1.05, FLAG_SOCKEL_H = 0.18;      // Sockelradius, Sockelhöhe
+  const FLAG_SOCKEL_TOP = FLOOR_Y + FLAG_SOCKEL_H;       // 0,18 = Sockeloberkante
+  const FLAG_STANGE_H = 2.5;                             // Stangenhöhe über Sockeloberkante (top 2,68 < Dach 4,6)
+  const FLAG_TUCH_B = 1.3, FLAG_TUCH_H = 0.8;            // Tuchbreite × Tuchhöhe
+  // Feste CTF-Basen (Fuß des Flaggensockels): West = Petrol, Ost = Koralle.
+  const FLAG_DEFS = [
+    { id: 'petrol', team: 'petrol', name: 'Petrol', symbol: 'triangle', color: '#ff3b30', x: -PUMPENHAUS_X, z: 0, yaw: HPI },
+    { id: 'koralle', team: 'koralle', name: 'Koralle', symbol: 'square', color: '#2f8cff', x: PUMPENHAUS_X, z: 0, yaw: -HPI },
+  ];
 
   // Ausgangsblenden 8 × 0,5 × 2,8 ohne Drehung bei (∓36, ±10,5).
   const BLENDE_BREITE = 8, BLENDE_TIEFE = 0.5, BLENDE_HOEHE = 2.8;
@@ -332,17 +370,18 @@
     { name: 'Pegelwerk_Licht_Pumpenhaus_Ost', color: 0xffb5a3, base: 5, amp: 0.5, speed: 0.8, phase: 2.2, distance: 18, x: 36, y: 3.6, z: 0 },
   ];
 
-  // Lobby-/Menü-Eintrag (Level 18, Wassergebot).
+  // Lobby-/Menü-Eintrag (Level 18, Capture the Flag).
   const LOBBY_ENTRY = {
     id: MAP_ID,
     param: 'map=' + MAP_ID,
     level: LEVEL,
     title: 'Pegelwerk',
-    subtitle: 'Die Schleusenhalle – Wassergebot an den drei Schleusenkammern',
-    mode: 'wassergebot',
+    subtitle: 'Die Schleusenhalle – Capture the Flag',
+    mode: 'ctf',
     size: '88 × 64 m',
     spawns: 8,
     teams: 2,
+    flags: 2,
     kammern: KAMMER_DEFS.length,
     pulte: PULT_DEFS.length,
     rohre: ROHR_DEFS.length,
@@ -592,6 +631,14 @@
       solids.push(s);
       return s;
     }
+    // Runder Blocker/Standfläche (wie nachtprobe.js/pulsader.js): walk:false
+    // blockiert in jeder Höhe, sonst begehbar bis s.top (walkR = r).
+    function solidCyl(cx, cz, r, top, opts) {
+      const s = Object.assign({ shape: 'cyl', x: cx, z: cz, r: r, walkR: r, top: top, far: r }, opts || {});
+      if (s.walkR > s.far) s.far = s.walkR;
+      solids.push(s);
+      return s;
+    }
     // Punkt in lokalen Gruppenkoordinaten (Drehung yaw, wie THREE.rotation.y).
     function localPoint(cx, cz, yaw, lx, lz) {
       const c = Math.cos(yaw || 0), sn = Math.sin(yaw || 0);
@@ -766,6 +813,87 @@
         spawnYaw: ph && ph.spawnAnchors[0] ? ph.spawnAnchors[0].yaw : 0,
       };
     });
+
+    // =========================================================================
+    // 3b · CTF-Flaggen (2): Sockel + Flaggenständer mittig in den Pumpenhäusern
+    //      (∓36, 0). West Petrol (Dreieck #007F86), Ost Koralle (Quadrat
+    //      #FF795E); Basisanker y = FLOOR_Y (0). Die Pumpenhäuser sind innen
+    //      frei (x ±5,55, z ±5,55, lichte Höhe 4,6): Sockel r 1,05 und Stange
+    //      (top 2,68) kollidieren weder mit den 9 Modul-Collidern noch mit den
+    //      4 Spawn-Ankern (nächster Spawn 2,24 m > Aufnahmeradius 2,2 m).
+    //      Selbstgebaut aus THREE-Grundkörpern (kein Asset-Baustein) und als
+    //      keepGroup nicht gebacken, damit die Tücher in update() wehen.
+    // =========================================================================
+    const flags = [];              // zwei CTF-Flaggenpunkte (Petrol West, Koralle Ost)
+    const flaggenstaende = [];     // Daten der beiden Flaggenständer (Test/Übersicht)
+    const flagHolder = new T.Group();
+    flagHolder.name = 'Pegelwerk18_Flaggen';
+    root.add(flagHolder);
+    keepGroups.push(flagHolder);
+
+    function addFlag(def) {
+      const dir = def.x < 0 ? 1 : -1;       // Tuch weht zur Hallenmitte (x = 0)
+      const farbe = new T.Color(def.color);
+      const g = new T.Group();
+      g.name = 'Pegelwerk_Flagge_' + def.id;
+      g.position.set(def.x, FLOOR_Y, def.z);
+      flagHolder.add(g);
+
+      // Sockel: runde Stahlplatte (r 1,05, 0,18 m hoch, begehbar: Stufe < 0,5).
+      const sockelMat = new T.MeshStandardMaterial({ color: 0x33454c, roughness: 0.62, metalness: 0.45 });
+      sockelMat.name = 'Pegelwerk_FlaggenSockel';
+      const sockel = new T.Mesh(new T.CylinderGeometry(FLAG_SOCKEL_R, FLAG_SOCKEL_R + 0.08, FLAG_SOCKEL_H, 28), sockelMat);
+      sockel.name = 'Sockel_' + def.id;
+      sockel.position.y = FLAG_SOCKEL_H / 2;
+      sockel.castShadow = true;
+      sockel.receiveShadow = true;
+      g.add(sockel);
+
+      // Leuchtband in Teamfarbe um den Sockelrand (markiert die Basis).
+      const bandMat = new T.MeshStandardMaterial({ color: farbe, emissive: farbe, emissiveIntensity: 0.55, roughness: 0.5, metalness: 0.1 });
+      bandMat.name = 'Pegelwerk_FlaggenBand';
+      const band = new T.Mesh(new T.CylinderGeometry(FLAG_SOCKEL_R + 0.05, FLAG_SOCKEL_R + 0.065, 0.06, 28), bandMat);
+      band.name = 'Band_' + def.id;
+      band.position.y = 0.11;
+      g.add(band);
+
+      // Dezentes Teamlicht über der Flagge (Grundlicht der Pumpenhäuser bleibt).
+      const flagLight = new T.PointLight(farbe, 4, 8, 2);
+      flagLight.name = 'Pegelwerk_Flaggenlicht_' + def.id;
+      flagLight.position.set(def.x + dir * 1.3, 2.5, 0);
+      flagHolder.add(flagLight);
+
+      // Kollision: begehbarer Sockel (Zylinder, top 0,18) + Stange als Blocker
+      // (walk:false, blockiert in jeder Höhe wie in nachtprobe.js).
+      solidCyl(def.x, def.z, FLAG_SOCKEL_R, FLAG_SOCKEL_TOP, { plinth: true, team: def.team, walk: true });
+      obstacles.push({ x: def.x, z: def.z, r: FLAG_SOCKEL_R, kind: 'plinth' });
+
+      // CTF-Flaggenpunkt (Fuß des Sockels = def.x, FLOOR_Y, def.z).
+      const sockelInfo = { x: def.x, z: def.z, hx: FLAG_SOCKEL_R, hz: FLAG_SOCKEL_R, top: FLAG_SOCKEL_TOP, r: FLAG_SOCKEL_R };
+      flags.push({
+        id: def.id,
+        team: def.team,
+        name: def.name,
+        symbol: def.symbol,
+        color: def.color,
+        x: def.x,
+        y: FLOOR_Y,      // Basisanker am Boden (Karten-Vorgabe); Sockeloberkante = plinth.top (0,18)
+        z: def.z,
+        footY: FLOOR_Y,  // Fuß des Flaggensockels
+        r: FLAG_RADIUS,
+        yaw: def.yaw,
+        plinth: Object.assign({}, sockelInfo),
+        podest: Object.assign({}, sockelInfo),
+      });
+
+      flaggenstaende.push({
+        id: def.id, team: def.team, x: def.x, y: FLOOR_Y, z: def.z, yaw: def.yaw,
+        sockelR: FLAG_SOCKEL_R, sockelH: FLAG_SOCKEL_H, sockelTop: FLAG_SOCKEL_TOP,
+        group: g, licht: flagLight,
+      });
+    }
+    addFlag(FLAG_DEFS[0]);
+    addFlag(FLAG_DEFS[1]);
 
     // =========================================================================
     // 4 · Ausgangsblenden (4): 8 × 0,5 × 2,8 bei (∓36, ±10,5), ohne Drehung
@@ -1499,6 +1627,15 @@
       }
     }
 
+    // CTF: zwei Flaggen (Petrol West, Koralle Ost), Aufnahmeradius 2,2 m.
+    const ctf = {
+      enabled: true,
+      mode: 'ctf',
+      teams: ['petrol', 'koralle'],
+      flags: flags,
+      captureRadius: FLAG_RADIUS,
+    };
+
     return {
       group: root,
       items: items,
@@ -1510,6 +1647,10 @@
       heightAt: heightAt,
       bounds: BOUNDS,
       spawns: spawns,
+      // CTF-Flaggenpunkte (Petrol West, Koralle Ost) für die generische CTF-Logik in game.js.
+      flags: flags,
+      flagPoints: flags,
+      ctf: ctf,
       // Wassergebot: Pulte, Pegelrohre, Rundenanzeigen, vorhandene Steuerfunktionen, Regeln.
       druckpulte: druckpulte,
       pulte: druckpulte,
@@ -1542,6 +1683,7 @@
       spawnpunkte: spawnpunkte,
       teams: teams,
       lichter: lichter.map(function (L) { return L.light; }),
+      flaggenstaende: flaggenstaende,
       // Karten-Kennung für Menü/Lobby (Level 18).
       id: MAP_ID,
       mapId: MAP_ID,
@@ -1563,6 +1705,11 @@
     lobbyEntry: LOBBY_ENTRY,
     LOBBY_ENTRY: LOBBY_ENTRY,
     TEAM_DEFS: TEAM_DEFS,
+    FLAG_DEFS: FLAG_DEFS,
+    FLAG_RADIUS: FLAG_RADIUS,
+    FLAG_SOCKEL_R: FLAG_SOCKEL_R,
+    FLAG_SOCKEL_H: FLAG_SOCKEL_H,
+    FLAG_SOCKEL_TOP: FLAG_SOCKEL_TOP,
     KAMMER_DEFS: KAMMER_DEFS,
     PUMPENHAUS_DEFS: PUMPENHAUS_DEFS,
     BLENDE_DEFS: BLENDE_DEFS,

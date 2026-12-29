@@ -175,14 +175,19 @@
   const SB_X = 31.2, SB_Z = 16.8;
   const SB_HX = 3.6, SB_HZ = 1.2, SB_TOP = 1.4;
 
-  // Lobby-/Menü-Eintrag (Level 13, Schlittenziehen).
+  const CTF_FLAGS = [
+    { id: 'rot', x: -26, y: DECK_Y, z: -TERRASSE_Z, yaw: Math.PI / 2 },
+    { id: 'blau', x: 26, y: DECK_Y, z: TERRASSE_Z, yaw: -Math.PI / 2 },
+  ];
+
+  // Lobby-/Menü-Eintrag (Level 13, Capture the Flag).
   const LOBBY_ENTRY = {
     id: MAP_ID,
     param: 'map=' + MAP_ID,
     level: LEVEL,
-    title: 'Schneekehre',
+    title: 'CTF-Schneekehre',
     subtitle: 'Verschneites Alpendorf mit dem letzten Schlitten',
-    mode: 'schlittenziehen',
+    mode: 'ctf',
     size: '115,2 × 76,8 m',
     spawns: 8,
     teams: 2,
@@ -1318,6 +1323,10 @@
       heightAt: heightAt,
       bounds: BOUNDS,
       spawns: spawns,
+      // Capture the Flag (Umgebung/ctf.js): Flaggen oben auf den gegenüberliegenden Terrassen,
+      // Zugang über die Rampen; Rot im Westen, Blau im Osten.
+      flags: CTF_FLAGS.map(function (f) { return Object.assign({}, f); }),
+      ctf: { enabled: true, mode: 'ctf', captureRadius: 2.2 },
       // Modus Schlittenziehen: bewegliches Ziel, Zielbuchten, Spawnmarker a–h
       // und Regelwerk (2 m/s, 6 m Radius, 150 s, 3 Runden, 2 Rundensiege).
       zugschlitten: sled,

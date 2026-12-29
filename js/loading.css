@@ -1,0 +1,7 @@
+/* Ladebild vor jeder 3D-Szene: Logo, darunter Ladebalken */
+.loadBar{width:min(260px,50vw);height:3px;background:#123;overflow:hidden}
+.loadBar i{display:block;width:40%;height:100%;background:#5ff5e1;box-shadow:0 0 14px #5ff5e1;animation:loadBar 1.1s ease-in-out infinite}
+@keyframes loadBar{from{transform:translateX(-110%)}to{transform:translateX(280%)}}
+.gfxVeil{position:fixed;inset:0;z-index:55;background:#000;display:flex;flex-direction:column;gap:36px;align-items:center;justify-content:center;transition:opacity .6s}
+.gfxVeil.out{opacity:0;pointer-events:none}
+.gfxVeil img{width:min(70vw,560px);height:auto;user-select:none}

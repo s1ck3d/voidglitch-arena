@@ -7,10 +7,20 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/hero-select.css">
 <link rel="stylesheet" href="css/hud-interface.css">
+<link rel="stylesheet" href="../js/loading.css">
+<link rel="stylesheet" href="../js/death-screen.css">
+<link rel="stylesheet" href="../js/combat.css">
 </head>
 <body>
 
 <canvas id="stage"></canvas>
+
+<!-- Ladebild, bis Texturen und Himmel geladen sind (js/game.js blendet es aus) -->
+<div class="gfxVeil" id="gfxVeil" aria-hidden="true"><img src="../Images/logo.svg" alt=""><div class="loadBar"><i></i></div></div>
+
+<!-- Tod-Overlay: Blur + Abdunkelung, solange der Spieler tot ist (bis Respawn).
+     Zustand wird pro Frame in js/game.js über player.alive gesetzt (Klasse .on). -->
+<div id="deathFx" aria-hidden="true"></div>
 
 <!-- Heldauswahl vor Betreten der Arena (3D-Vorschau wie Models/index.html, 15-s-Timer) -->
 <div id="heroSelect" role="dialog" aria-modal="true" aria-label="Heldauswahl" data-i18n-aria-label="a11y.heroSelect" aria-hidden="true">
@@ -114,7 +124,7 @@
 
   <!-- Hinweise unten -->
   <div id="hud-keys" class="hudKeys">
-    <kbd>WASD</kbd> <span data-i18n="controls.move">Laufen</span> · <kbd data-i18n="hud.keyMouse">Maus</kbd> <span data-i18n="controls.aim">Zielen</span> · <kbd data-i18n="hud.keyClick">Klick</kbd> <span data-i18n="controls.fire">Schießen</span> · <kbd>F</kbd> <span data-i18n="hud.taunt">Taunt-Tanz (3 s)</span> ·<br>
+    <kbd>WASD</kbd> <span data-i18n="controls.move">Laufen</span> · <kbd data-i18n="controls.key.mouse2">Maus 2</kbd> <span data-i18n="controls.aim">Zielen</span> · <kbd data-i18n="controls.key.mouse1">Maus 1</kbd> <span data-i18n="controls.fire">Schießen</span> · <kbd>F</kbd> <span data-i18n="hud.taunt">Taunt-Tanz (3 s)</span> · <kbd>R</kbd> <span data-i18n="controls.reload">Nachladen</span> · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> <span data-i18n="controls.switchWeapon">Waffe wechseln</span> ·<br>
     <kbd>Shift</kbd> <span data-i18n="hud.sprint">Sprint</span> · <kbd data-i18n="controls.key.space">Leertaste</kbd> <span data-i18n="controls.jump">Springen</span> · <kbd>A</kbd><kbd>A</kbd>/<kbd>D</kbd><kbd>D</kbd> <span data-i18n="hud.dodge">Dodge (doppelt tippen)</span> · <kbd>Tab</kbd> <span data-i18n="controls.scoreboard">Scoreboard</span>
   </div>
 </div>
@@ -127,6 +137,7 @@
   <div class="es-panel">
     <small class="es-eyebrow" data-i18n="arena.pause.eyebrow">Arena · Einsatz angehalten</small>
     <h1 id="pause-title" data-i18n="pause.title">PAUSE</h1>
+    <p data-i18n="pause.text">Die Sitzung ist angehalten. Die Arena läuft dir nicht weg.</p>
     <div class="es-buttons">
       <button id="btn-pause-resume" class="hi-btn primary" type="button" data-i18n="pause.resume">FORTSETZEN</button>
       <button id="btn-pause-menu" class="hi-btn" type="button" data-i18n="common.mainMenu">HAUPTMENÜ</button>
@@ -174,12 +185,15 @@
 <!-- Skripte laden (Reihenfolge wichtig) -->
 <script src="../js/i18n.js"></script>
 <script src="../js/fullscreen.js"></script>
+<script src="../js/death-screen.js"></script>
+<script src="../js/mouse-look.js"></script>
 <script src="../Models/js/vendor/three.min.js"></script>
 <script src="../Models/js/tex-noise.js"></script>
 <script src="../Models/js/registry.js"></script>
 <script src="../Models/js/effects.js"></script>
 <script src="../Models/js/weapon-models.js"></script>
 <script src="../Models/js/optimize.js"></script>
+<script src="../Models/js/locomotion.js"></script>
 <script src="../Models/js/chars/kipp.js"></script>
 <script src="../Models/js/chars/odra.js"></script>
 <script src="../Models/js/chars/vesper.js"></script>
@@ -195,6 +209,13 @@
 <script src="js/bloom.js"></script>
 <script src="../Models/js/ao.js"></script>
 <script src="../Models/js/atmos.js"></script>
+<script src="../js/gfx-themes.js"></script>
+<script src="../js/gfx-dress.js"></script>
+<script src="../js/gfx.js"></script>
+<script src="../js/combat-sound.js"></script>
+<script src="../js/music.js"></script>
+<script src="../js/combat-fx.js"></script>
+<script src="../js/combat.js"></script>
 <script src="js/fighter.js"></script>
 <script src="js/bots.js"></script>
 <script src="js/projectiles.js"></script>

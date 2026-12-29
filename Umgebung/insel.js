@@ -135,73 +135,26 @@
       konturPunkte.push([p.x, p.z]);
     }
 
-    // --- Wasserfläche (128 × 128, y = −0,12): Flachwasser folgt der Küste ----
-    const water = place(A.waterSurface, 0, 0, 0, 'a');
-    water.position.y = 0; // Das Modul setzt die Wassertiefe selbst (y = −0,12).
-    if (water.userData.setKuestenkontur) {
-      water.userData.setKuestenkontur(konturPunkte);
-    }
+    // --- Wasser: Fläche bis zum Horizont. Wellen, Brandung und Tiefe zeichnet js/gfx-dress.js ---
+    const water = new T.Mesh(new T.PlaneGeometry(1400, 1400), new T.MeshStandardMaterial({ name: 'Wasserflaeche', color: 0x1f7f8c, roughness: 0.2, transparent: true, opacity: 0.92 }));
+    water.name = 'Wasserflaeche'; water.rotation.x = -Math.PI / 2; water.position.y = -0.12; group.add(water);
 
-    // --- Inselboden: 4-m-Raster über die ganze Insel --------------------------
-    // Kacheln, deren Fläche die Kontur schneidet, bekommen die konturfolgende
-    // Sandkachel (Nasssaum + Gras transition); tieferes Landesinnere wird zum
-    // Dschungelboden. Die Ufer-Eckstücke (Ostbucht 'a', Basaltkap 'b') ersetzen
-    // die Küstenbänder ihrer Abschnitte; das Innere bleibt über die Kacheln.
-    const UFER_ECKSTUECKE = ['a', 'b'];
-    let kachelSand = 0;
-    let kachelDschungel = 0;
-    for (let cx = -32; cx <= 32; cx += 4) {
-      for (let cz = -28; cz <= 28; cz += 4) {
-        const ecke = pointInPolygon(cx, cz, konturPunkte)
-          || pointInPolygon(cx - 2, cz - 2, konturPunkte)
-          || pointInPolygon(cx + 2, cz - 2, konturPunkte)
-          || pointInPolygon(cx - 2, cz + 2, konturPunkte)
-          || pointInPolygon(cx + 2, cz + 2, konturPunkte);
-        if (!ecke) continue;
-
-        const dist = signedDistToPolygon(cx, cz, konturPunkte);
-        if (dist < 6.5) {
-          // Sandkachel: Nasssaum und Gras transition laufen über die Kontur.
-          place(A.sandTile, cx, cz, 0, 'b', { x: cx, z: cz, uferEckstuecke: UFER_ECKSTUECKE });
-          kachelSand++;
-        } else {
-          // Vollständige Blattstreu-Decke ('a'): das Innere wird so zu einer
-          // geschlossenen, gleichmäßigen Dschungelfläche ohne Schachbrettmuster.
-          place(A.jungleFloor, cx, cz, 0, 'a');
-          kachelDschungel++;
-        }
-      }
+    // --- Inselboden: eine durchgehende Fläche ---------------------------------
+    // Landesinneres Waldboden, zum Ufer hin mit unregelmäßigem Rand in Sand übergehend, dann als
+    // flacher Meeresgrund weit unter das Wasser. Die Scheitelfarbe steuert die Bodenart
+    // (grünlich = Wald/Gras, siehe „alt“ im Kartenthema insel in js/gfx-themes.js).
+    const boden = new T.PlaneGeometry(132, 124, 176, 166); boden.rotateX(-Math.PI / 2);
+    const bp = boden.attributes.position, bf = new Float32Array(bp.count * 3), umriss = konturPunkte.filter(function (_, k) { return k % 3 === 0; });
+    const welle = function (x, z) { return Math.sin(x * 0.31 + 1.3) * Math.cos(z * 0.27 - 0.4) * 1.5 + Math.sin(x * 0.83 - z * 0.61) * 0.75 + Math.sin(x * 1.7 + z * 2.1) * 0.35; };
+    for (let k = 0; k < bp.count; k++) {
+      const x = bp.getX(k), z = bp.getZ(k), d = signedDistToPolygon(x, z, umriss);
+      bp.setY(k, d > 1.4 ? 0 : d > 0 ? -0.13 * (1 - d / 1.4) * (1 - d / 1.4) : -0.13 + Math.max(-7, d * 0.11 - d * d * 0.006));
+      const g = Math.max(0, Math.min(1, (d + welle(x, z) - 4.6) / 2.2)), nass = Math.max(0, Math.min(1, 1 - d / 1.5));
+      bf[k * 3] = (0.55 - 0.41 * g) * (1 - 0.45 * nass); bf[k * 3 + 1] = (0.43 - 0.23 * g) * (1 - 0.42 * nass); bf[k * 3 + 2] = (0.27 - 0.20 * g) * (1 - 0.36 * nass);
     }
-
-    // --- Ufer-Eckstücke: Ostbucht und Basaltkap folgen der Kontur -------------
-    for (const v of UFER_ECKSTUECKE) {
-      const g = A.shoreCorner(v);
-      if (g.userData.placement) g.position.fromArray(g.userData.placement);
-      group.add(g);
-    }
-
-    // --- Schaumstreifen: Nordstrand ('a') und Ostlagune ('b') -----------------
-    for (const v of ['a', 'b']) {
-      const g = A.foamStrip(v); // Selbstplatzierung an der Kontur (y = −0,12).
-      // Die Wasserfläche liegt mit ihrer Mesh-Ebene auf y = 0 und deckt das
-      // Schaumband sonst vollständig ab; wenige Zentimeter darüber bleibt es
-      // als weiße Kante an der Wasserline sichtbar.
-      g.position.y = 0.06;
-      // Das Band der Variante ist von oben gesehen fehlgewickelt (Winding nach
-      // unten); mit FrontSide unsichtbar. DoubleSide macht es trotzdem sichtbar.
-      g.traverse((o) => {
-        if (o.isMesh && o.material) {
-          o.material.side = THREE.DoubleSide;
-          o.material.needsUpdate = true;
-          // Die Alphamaske des Schaums liegt naturgemäß dünn (Spitzenwerte um
-          // 0,2); ohne Verstärkung ist das Band von oben kaum zu erkennen.
-          const u = o.material.uniforms;
-          if (u && u.uDeckkraft) u.uDeckkraft.value = 3.4;
-        }
-      });
-      group.add(g);
-      if (g.userData.update) animated.push(g);
-    }
+    boden.setAttribute('color', new T.BufferAttribute(bf, 3)); boden.computeVertexNormals();
+    const bodenMesh = new T.Mesh(boden, new T.MeshStandardMaterial({ name: 'Inselgrund', vertexColors: true, roughness: 0.95 }));
+    bodenMesh.name = 'Inselgrund'; bodenMesh.receiveShadow = true; group.add(bodenMesh);
 
     // --- Pfade: geschwungene Bänder aus der gemeinsamen Routenkurve -----------
     // Küstenrunde (2,3 m): geschlossener Ring, ein durchgehender Abschnitt.

@@ -91,8 +91,8 @@
   // Feste CTF-Basen (Fuß des Flaggensockels): West = eisblaues Dreieck,
   // Ost = rosa Doppelstrich (Konzept: Form und Farbe unterscheiden die Teams).
   const FLAG_DEFS = [
-    { id: 'eisblau', team: 'eisblau', name: 'Eisblau', symbol: 'triangle', color: '#9bdef7', x: -40, z: 0, yaw: Math.PI / 2 },
-    { id: 'rosa', team: 'rosa', name: 'Rosa', symbol: 'double-line', color: '#f58db7', x: 40, z: 0, yaw: -Math.PI / 2 },
+    { id: 'eisblau', team: 'eisblau', name: 'Eisblau', symbol: 'triangle', color: '#ff3b30', x: -40, z: 0, yaw: Math.PI / 2 },
+    { id: 'rosa', team: 'rosa', name: 'Rosa', symbol: 'double-line', color: '#2f8cff', x: 40, z: 0, yaw: -Math.PI / 2 },
   ];
 
   // Fast schwarze Gesteinsfalte: dunkles Graphitblau statt Mond-Teal; Rim in

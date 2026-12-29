@@ -25,6 +25,7 @@
     this.playerScore = 0;
     this.playerKills = 0;
     this.playerDeaths = 0;
+    this.lives = CFG.player.lives;
     this.matchTime = 0;
     this.winner = null;
   };
@@ -36,6 +37,7 @@
     this.playerScore = 0;
     this.playerKills = 0;
     this.playerDeaths = 0;
+    this.lives = CFG.player.lives;
     this.matchTime = 0;
     this.winner = null;
   };
@@ -120,9 +122,10 @@
     }
     if (victim && victim.isPlayer) {
       this.playerDeaths++;
+      this.lives--;
+      victim.killedBy = killer && killer !== victim ? killer.name : '';
       this.onPlayerKilled(victim);
-      // Player stirbt -> Game Over (ein Leben)
-      this._endMatch('lose');
+      if (this.lives <= 0) this._endMatch('lose'); // sonst Respawn nach dem Countdown (game.js)
     }
     this.onBotKilled(killer, victim);
   };

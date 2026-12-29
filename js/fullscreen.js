@@ -100,13 +100,31 @@
     try { window.sessionStorage.setItem(WISH_KEY, v); } catch (e2) { /* blockiert */ }
   }
 
+  /* ---------------------------------------------------------------- Rahmen (index.html)
+     Läuft die Seite im Rahmen, gehört das Vollbild dem Rahmen und übersteht jeden Seitenwechsel.
+     Geöffnet ohne Rahmen (z. B. Spiel/index.html direkt) gilt der bisherige Weg. */
+  var framed = window.parent !== window;
+  var shell = { active: false, escHeld: false, supported: true, known: false };
+  var shellFail = null;
+  function tellShell(what) { window.parent.postMessage({ type: 'nullspur-fs-' + what }, '*'); }
+  if (framed) window.addEventListener('message', function (e) {
+    if (e.source !== window.parent || !e.data || e.data.type !== 'nullspur-fs-state') return;
+    var was = shell.active, first = !shell.known, wasHeld = shell.escHeld;
+    shell = { active: e.data.active, escHeld: e.data.escHeld || (wasHeld && !e.data.active), supported: e.data.supported, known: true };
+    if (e.data.failed && shellFail) { var f = shellFail; shellFail = null; f(); }
+    if (was !== shell.active) onFullscreenChange(); else syncState();
+    if (first) restoreOnLoad();
+  });
+
   /* ---------------------------------------------------------------- Fullscreen-Logik */
   function isFullscreen() {
+    if (framed) return shell.active;
     return !!(document.fullscreenElement || document.webkitFullscreenElement ||
               document.mozFullScreenElement || document.msFullscreenElement);
   }
 
   function requestFullscreen(onFail) {
+    if (framed) { shellFail = onFail || null; tellShell('enter'); return; }
     var el = document.documentElement;
     var req = el.requestFullscreen || el.webkitRequestFullscreen ||
               el.mozRequestFullScreen || el.msRequestFullscreen;
@@ -123,6 +141,7 @@
   }
 
   function exitFullscreen() {
+    if (framed) { tellShell('exit'); return; }
     var exit = document.exitFullscreen || document.webkitExitFullscreen ||
                document.mozCancelFullScreen || document.msExitFullscreen;
     if (exit) {
@@ -170,6 +189,7 @@
   /* Umschalten durch eine Nutzer-Geste (Button-Klick, F11, Optionen-Schalter). */
   function toggleFromUser() {
     var now = performance.now();
+    if (window.NullspurFullscreen) window.NullspurFullscreen.toggledAt = now; // js/mouse-look.js
     // Eigenes Vollbild gerade im Anlauf: kein „Verlassen“.
     if (isFullscreen() && pendingEnterAt && now - pendingEnterAt < CLICK_GUARD_MS) return;
     pendingEnterAt = 0;
@@ -289,7 +309,7 @@
         e.stopPropagation();
         writeWish(false);
         exitFullscreen();
-      }
+      } else { disarmGestureRestore(); writeWish(false); } // Browser hat schon beim ersten Esc beendet
       // Ohne Vollbild: normales Verhalten der Spiele (z. B. Pause auf/zu).
       return;
     }
@@ -338,6 +358,12 @@
       if (readWish() !== true) writeWish(true);
     } else if (sawFullscreen) {
       sawFullscreen = false;
+      // Safari beendet das Vollbild schon beim einfachen Esc. Im laufenden Spiel ist das nur die
+      // Pause: Wunsch behalten und beim nächsten Klick (z. B. „Weiterspielen“) wiederherstellen.
+      if (!shell.escHeld && readWish() && window.ArenaMouse && performance.now() - window.ArenaMouse.activeAt < 1000) {
+        lastEscAt = performance.now();
+        armGestureRestore(); syncState(); return;
+      }
       // Anders als per Doppel-Esc verlassen (z. B. Browser-eigenes Esc-Halten) → Wunsch aus.
       writeWish(false);
     }
@@ -358,6 +384,7 @@
     window.NullspurFullscreen = {
       isFullscreen: isFullscreen,
       isSupported: function () {
+        if (framed) return shell.supported;
         var el = document.documentElement;
         return !!(el.requestFullscreen || el.webkitRequestFullscreen ||
                   el.mozRequestFullScreen || el.msRequestFullscreen);
@@ -374,7 +401,7 @@
     });
 
     syncState();
-    restoreOnLoad();
+    if (framed) tellShell('hello'); else restoreOnLoad();
     // Sprachwechsel: Beschriftung des Vollbild-Buttons aktualisieren.
     if (window.I18N && window.I18N.onChange) window.I18N.onChange(function () { syncState(); });
   }

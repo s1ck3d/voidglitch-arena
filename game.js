@@ -38,7 +38,8 @@
   const WEAPONS = {
     'Wespenstich':         { name: 'Koil-Karabiner',     i18nKey: 'wespenstich', mode: 'Wespenstich', mag: WCFG.magSize('Wespenstich'), reserve: Infinity, dmg: 24 },
     'Drossel':             { name: 'Schrotlauncher',    i18nKey: 'drossel',     mode: 'Drossel',      mag: WCFG.magSize('Drossel'), reserve: Infinity, dmg: 34 },
-    'Langeder Atempause':  { name: 'Markscheidgewehr',  i18nKey: 'langeder',    mode: 'Langeder Atempause', mag: WCFG.magSize('Langeder Atempause'), reserve: Infinity, dmg: 90 }
+    'Langeder Atempause':  { name: 'Markscheidgewehr',  i18nKey: 'langeder',    mode: 'Langeder Atempause', mag: WCFG.magSize('Langeder Atempause'), reserve: Infinity, dmg: 90 },
+    'Donnerkeil':          { name: 'Raketenwerfer',     i18nKey: 'donnerkeil',  mode: 'Donnerkeil',   mag: WCFG.magSize('Donnerkeil'), reserve: Infinity, dmg: 125 }
   };
   function weaponLabel(w) {
     if (!w) return t('common.weapon', null, 'Waffe');
@@ -404,6 +405,10 @@
         weapon: game.weapon,
         heroSelectTimed: !(opts && opts.heroSelectTimed === false),
         onWeaponPick: function (name) { if (name !== game.weapon) selectWeaponByName(name, true); },
+        // Auswahl sofort in game.charId spiegeln: Beim Loadout („Waffen & Charakter“)
+        // endet die Auswahl über „Hauptmenü“ (onCancel) – ohne Sync bliebe game.charId
+        // veraltet und die nächste Übungsarena würde den alten Helden zeigen.
+        onSelect: function (id) { if (id !== game.charId) selectCharById(id, true); },
         onStart: go,
         onCancel: function () { UI.openMenu('main'); }
       });
@@ -638,7 +643,7 @@
       const s = parseFloat(e.value) || 1;
       document.documentElement.style.fontSize = (16 * s) + 'px';
     }
-    // Audio-Regler: GC.SOUND bietet keinen Master-Gain — Wert nur gemerkt (offen)
+    // Lautstärke: Interface/app.js speichert den Wert, js/combat.js wendet ihn im Spiel an.
     if (e.key === 'optVolume' || e.key === 'optMusic' || e.key === 'optSfx') {
       document.documentElement.style.setProperty('--ui-volume', e.value / 100);
     }

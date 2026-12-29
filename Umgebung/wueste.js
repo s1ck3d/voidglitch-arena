@@ -649,10 +649,32 @@
       solidCyl(x, z, 0.18, 6.6, { walk: false, pole: true });
       obstacleBox(x, z, 0, 0.2, 0.2, 'pole');
     }
+    // Wasserturm: Die Wartungsplattform (Modell: Radius 3,60 m, Deck 7,75 m) ist
+    // über die Seitenleiter auf der lokalen +Z-Seite begehbar. Bis Dezember 2026
+    // war der Turm ein durchgehender Blocker (cyl 2,7 m bis 12,6 m, walk:false):
+    // Die Leiter war nur Deko, die Plattform nicht erreichbar.
+    const WATER_TOWER_DECK_R = 3.6;   // Plattform-Außenradius im Modell
+    const WATER_TOWER_DECK_Y = 7.75;  // Oberkante der 0,1 m dicken Plattform
+    const WATER_TOWER_LADDER_Z = 3.66; // Leiterspur (+Z), außen vor dem Plattformrand
     function addTower(x, z, yaw) {
-      place(A.waterTower, 'waterTower', x, z, yaw, { variant: 'a' });
-      solidCyl(x, z, 2.7, 12.6, { walk: false, tower: true });
-      obstacleBox(x, z, yaw || 0, 2.6, 2.6, 'water-tower');
+      // Gruppe behalten (Leiter-Referenz); die Meshes werden trotzdem gebacken.
+      const group = place(A.waterTower, 'waterTower', x, z, yaw, { variant: 'a', keep: true });
+      // Begehbare Deckplatte (trägt den Spieler auf 7,75 m) + Tankkern als Blocker
+      // (Tankwand ab 7,65 m, Radius 2,45 m). Der Kern hält den Spieler auf dem Ring
+      // (2,45 + Spielerradius 0,45 = 2,90 m) und den Turm am Boden dicht.
+      solidCyl(x, z, WATER_TOWER_DECK_R, WATER_TOWER_DECK_Y, { tower: true, towerDeck: true });
+      solidCyl(x, z, 2.45, 12.6, { walk: false, tower: true, towerCore: true });
+      obstacleBox(x, z, yaw || 0, 3.4, 3.4, 'water-tower');
+      // Kletterzone dicht vor der Leiter: außerhalb des Deck-Radius + Spielerradius
+      // (4,05 m), symmetrisch ±0,7 m um die Leiterachse. Landung bei 3,15 m auf dem
+      // Ring – 1,45 m-Grenze des Orbitallaser-Hinweises wird nicht berührt.
+      ladders.push({
+        group: group, kind: 'water-tower',
+        localX: 0, localZ: WATER_TOWER_LADDER_Z,
+        deckLocalX: 0, deckLocalZ: 3.15,
+        deckTop: WATER_TOWER_DECK_Y, deckTopY: WATER_TOWER_DECK_Y,
+        zoneX: 0.7, zoneZMin: 3.9, zoneZMax: 4.6,
+      });
     }
     function addBarrels(x, z, yaw, variant) {
       place(A.barrelCluster, 'barrelCluster', x, z, yaw, { variant: variant || 'a' });

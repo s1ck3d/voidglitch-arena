@@ -4224,20 +4224,38 @@ function createWaterTower() {
     rod([side * 2.2, 0.4, -2.2], [side * 2.1, 5.1, 2.0], 0.04, steel);
     rod([side * 2.2, 0.4, 2.2], [side * 2.1, 5.1, -2.0], 0.04, steel);
   }
-  // Tanktragring + Plattform.
+  // Tanktragring + begehbare Wartungsplattform.
+  // Die Plattform ist ein breiter Ring um den Tank (2,45 m Tankradius): außen
+  // 3,60 m, damit zwischen Tankwand und Geländer ein begehbarer Streifen von
+  // 1,15 m liegt (Spielerradius 0,45 m). Die Kollision im Karten-Builder
+  // (wueste.js, addTower) nutzt exakt PLATFORM_R und DECK_Y.
+  const PLATFORM_R = 3.6;
+  const DECK_Y = LEG_H + 0.15; // Oberkante der 0,1 m dicken Plattform = 7,75 m
+  const RAIL_R = PLATFORM_R - 0.08;
   const ring = mesh('Tragring', new THREE.TorusGeometry(2.15, 0.09, 6, 20), steel);
   ring.rotation.x = Math.PI / 2;
   ring.position.y = LEG_H;
-  const platform = mesh('Plattform', new THREE.CylinderGeometry(2.7, 2.7, 0.1, 18), ladderMat);
+  const platform = mesh('Plattform', new THREE.CylinderGeometry(PLATFORM_R, PLATFORM_R, 0.1, 24), ladderMat);
   platform.position.y = LEG_H + 0.1;
-  // Geländer um die Plattform.
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    rod([Math.cos(a) * 2.6, LEG_H + 0.15, Math.sin(a) * 2.6],
-        [Math.cos(a) * 2.6, LEG_H + 1.05, Math.sin(a) * 2.6], 0.025, steel);
+  // Außenkranz + radiale Streben von den Beinköpfen zur Plattformkante.
+  const rim = mesh('Plattformring', new THREE.TorusGeometry(PLATFORM_R - 0.05, 0.05, 5, 28), steel);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = LEG_H + 0.14;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    rod([Math.cos(a) * 2.05, LEG_H - 0.1, Math.sin(a) * 2.05],
+        [Math.cos(a) * (PLATFORM_R - 0.1), LEG_H + 0.12, Math.sin(a) * (PLATFORM_R - 0.1)], 0.035, steel);
   }
-  const rail = mesh('Geländerring', new THREE.TorusGeometry(2.6, 0.03, 5, 24), steel);
+  // Geländer um die Plattform; an der Leiter (+Z) bleibt eine Einstiegslücke.
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    if (Math.abs(a - Math.PI / 2) < Math.PI / 16) continue;
+    rod([Math.cos(a) * RAIL_R, LEG_H + 0.15, Math.sin(a) * RAIL_R],
+        [Math.cos(a) * RAIL_R, LEG_H + 1.05, Math.sin(a) * RAIL_R], 0.028, steel);
+  }
+  const rail = mesh('Geländerring', new THREE.TorusGeometry(RAIL_R, 0.03, 5, 28, Math.PI * 1.75), steel);
   rail.rotation.x = Math.PI / 2;
+  rail.rotation.z = Math.PI * 0.125; // Lücke zentriert auf +Z
   rail.position.y = LEG_H + 1.05;
 
   // Wassertank + Kegeldach.
@@ -4255,15 +4273,18 @@ function createWaterTower() {
     new THREE.MeshStandardMaterial({ name: 'Band', color: 0xc4574a, roughness: 0.85, side: THREE.DoubleSide }));
   band.position.y = LEG_H + 1.6;
 
-  // Seitliche Leiter von Plattform bis Boden (+Z-Seite).
+  // Seitliche Leiter von Boden bis über die Plattformkante (+Z-Seite). Sie sitzt
+  // außen vor dem Plattformrand (PLATFORM_R + 0,06), damit der Aufstieg nicht
+  // durch die Deckplatte läuft; die Kletterdaten in wueste.js nutzen dieselbe Spur.
+  const LADDER_Z = PLATFORM_R + 0.06; // 3,66 m
   for (const side of [-1, 1]) {
-    rod([side * 0.28, 0.1, 2.42], [side * 0.28, LEG_H + 0.4, 2.2], 0.03, ladderMat);
+    rod([side * 0.28, 0.1, LADDER_Z], [side * 0.28, DECK_Y + 0.45, LADDER_Z - 0.06], 0.03, ladderMat);
   }
   const rungGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.56, 5);
-  for (let y = 0.4; y < LEG_H; y += 0.42) {
+  for (let y = 0.4; y < DECK_Y; y += 0.42) {
     const r = mesh('Sprosse', rungGeo, ladderMat);
     r.rotation.z = Math.PI / 2;
-    r.position.set(0, y, 2.42 - (y / LEG_H) * 0.22);
+    r.position.set(0, y, LADDER_Z - (y / (DECK_Y + 0.45)) * 0.06);
   }
 
   group.updateMatrixWorld(true);

@@ -1,0 +1,29 @@
+/* Tod-Anzeige „You have been fragged.“ (Übungsarena und Mehrspieler), Logik: js/death-screen.js */
+#deathFx{position:fixed;inset:0;z-index:50;pointer-events:none;opacity:0;visibility:hidden;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;color:#f3efe2;
+  background:radial-gradient(ellipse 75% 60% at 50% 46%,rgba(4,10,14,.5),rgba(3,7,10,.86));transition:opacity .3s ease,visibility .3s}
+#deathFx.on{opacity:1;visibility:visible;backdrop-filter:blur(7px) saturate(.6);-webkit-backdrop-filter:blur(7px) saturate(.6)}
+#deathFx::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(95,245,225,.035) 0 1px,transparent 1px 4px)}
+#deathFx .dxBox{position:relative;width:min(1180px,100%);padding:34px 28px 30px;text-align:center;
+  background:linear-gradient(90deg,transparent,rgba(9,25,32,.72) 18%,rgba(9,25,32,.72) 82%,transparent)}
+#deathFx .dxBox::before,#deathFx .dxBox::after{content:"";position:absolute;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,#ff6a3d 22%,#ff6a3d 78%,transparent)}
+#deathFx .dxBox::before{top:0}#deathFx .dxBox::after{bottom:0}
+#deathFx.on .dxBox{animation:dxIn .32s cubic-bezier(.2,.9,.25,1)}
+#deathFx .dxBy{min-height:16px;font-size:12px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:#5ff5e1}
+#deathFx h2{position:relative;margin:12px 0 20px;white-space:nowrap;font-size:clamp(20px,5vw,72px);line-height:1;font-weight:800;letter-spacing:.03em;text-transform:uppercase;transform:skewX(-7deg);text-shadow:0 0 34px rgba(255,106,61,.5)}
+#deathFx h2::before,#deathFx h2::after{content:attr(data-t);position:absolute;inset:0;pointer-events:none;text-shadow:none;mix-blend-mode:screen}
+#deathFx h2::before{color:#ff6a3d;transform:translate(-3px,0);clip-path:polygon(0 8%,100% 8%,100% 42%,0 42%)}
+#deathFx h2::after{color:#5ff5e1;transform:translate(3px,0);clip-path:polygon(0 58%,100% 58%,100% 86%,0 86%)}
+#deathFx.on h2::before{animation:dxGlitch 2.3s steps(1) infinite}
+#deathFx.on h2::after{animation:dxGlitch 2.9s steps(1) infinite reverse}
+#deathFx .dxBar{position:relative;width:min(640px,88%);height:52px;margin:4px auto 0;background:rgba(255,106,61,.24);overflow:hidden;
+  clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+#deathFx .dxBar i{position:absolute;inset:0;background:linear-gradient(90deg,#e8481c,#ff7a3d);transform-origin:0 50%}
+#deathFx .dxTxt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:14px;color:#fff;text-shadow:0 1px 3px rgba(40,8,0,.95),0 0 10px rgba(40,8,0,.7)}
+#deathFx .dxTxt em{font-style:normal;font-size:16px;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
+#deathFx .dxNum{min-width:2.2em;text-align:left;font-size:32px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+#deathFx .dxNote{margin-top:14px;font-size:12px;letter-spacing:.12em;color:rgba(243,239,226,.7)}
+#deathFx .dxNote:empty{display:none}
+@keyframes dxIn{from{transform:scale(1.12);opacity:0}}
+@keyframes dxGlitch{0%,86%,100%{transform:translate(-3px,0)}88%{transform:translate(-14px,2px)}91%{transform:translate(9px,-2px)}94%{transform:translate(-6px,0)}}
+@media(prefers-reduced-motion:reduce){#deathFx *,#deathFx *::before,#deathFx *::after{animation:none!important}}

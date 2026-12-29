@@ -86,8 +86,8 @@
 
   // Feste CTF-Basen (Fuß des Flaggenpodests): West = Mint, Ost = Apricot.
   const FLAG_DEFS = [
-    { id: 'mint', team: 'mint', name: 'Mint', symbol: 'circle', color: '#9be3c8', x: -40, z: 0, yaw: Math.PI / 2 },
-    { id: 'apricot', team: 'apricot', name: 'Apricot', symbol: 'diamond', color: '#ffb58a', x: 40, z: 0, yaw: -Math.PI / 2 },
+    { id: 'mint', team: 'mint', name: 'Mint', symbol: 'circle', color: '#ff3b30', x: -40, z: 0, yaw: Math.PI / 2 },
+    { id: 'apricot', team: 'apricot', name: 'Apricot', symbol: 'diamond', color: '#2f8cff', x: 40, z: 0, yaw: -Math.PI / 2 },
   ];
 
   // Mitternachts-Stimmung: dunkles Aubergine statt Mond-Teal; Rim in mattem
@@ -391,11 +391,6 @@
       podest.scale.set(2, 1, 2);
       solidBox(xBase, def.z, PODEST_H, PODEST_H, PODEST_TOP, { podest: true, team: def.team });
       obstacleBox(xBase, def.z, 0, PODEST_H, PODEST_H, 'podest');
-
-      // 3b · Flaggenständer (Mint-Kreis / Apricot-Raute) steht auf dem Podest.
-      const flagTop = PODEST_TOP + 2.2;
-      place(A.flaggenstaender, 'flaggenstaender', xBase, def.z, def.yaw, { y: PODEST_TOP, variant: variant });
-      solidCyl(xBase, def.z, 0.325, flagTop, { flag: true, team: def.team, walk: false });
 
       // 3c · Nischenwände (Akustikwand): z = ±4,4 von der Randmauer bis x = ±32,4
       // (4 Module je Seite und Basis: x = −34, −38, −42, −46 bzw. +34…+46).

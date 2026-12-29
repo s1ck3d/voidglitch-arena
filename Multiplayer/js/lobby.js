@@ -13,7 +13,7 @@
   const JOIN_CONFIRM_TIMEOUT = 12000;
 
   const MAPS = ['moonbase', 'glutwerk', 'wueste', 'insel', 'nachtprobe', 'wolkenarchiv', 'pulsader', 'faltbuch', 'tiefbecken', 'lichtspiel', 'scherbenhof', 'klanggarten', 'schneekehre', 'siegelbank', 'meridian', 'freifahrt', 'ruecklauf', 'pegelwerk'];
-  const MAP_NAMES = { moonbase: 'Mondlandschaft', glutwerk: 'Glutwerk 04', wueste: 'Desert Wasteland', insel: 'Insel-Dschungel', nachtprobe: 'CTF-Nachtprobe', wolkenarchiv: 'Wolkenarchiv', pulsader: 'CTF-Pulsader', faltbuch: 'Faltbuch', tiefbecken: 'Tiefbecken', lichtspiel: 'Lichtspiel', scherbenhof: 'Scherbenhof', klanggarten: 'Klanggarten', schneekehre: 'Schneekehre', siegelbank: 'Siegelbank', meridian: 'Fernmaß', freifahrt: 'Freifahrt', ruecklauf: 'Rücklauf', pegelwerk: 'Pegelwerk' };
+  const MAP_NAMES = { moonbase: 'Mondlandschaft', glutwerk: 'Glutwerk 04', wueste: 'Desert Wasteland', insel: 'Insel-Dschungel', nachtprobe: 'CTF-Nachtprobe', wolkenarchiv: 'Wolkenarchiv', pulsader: 'CTF-Pulsader', faltbuch: 'CTF-Faltbuch', tiefbecken: 'Tiefbecken', lichtspiel: 'CTF-Lichtspiel', scherbenhof: 'CTF-Scherbenhof', klanggarten: 'Klanggarten', schneekehre: 'CTF-Schneekehre', siegelbank: 'Siegelbank', meridian: 'Fernmaß', freifahrt: 'Freifahrt', ruecklauf: 'Rücklauf', pegelwerk: 'CTF-Pegelwerk' };
 
   // i18n: t(key, vars, fallback) — ohne js/i18n.js gilt der bisherige deutsche Text.
   function t(key, vars, fallback) {

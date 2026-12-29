@@ -381,6 +381,12 @@
 /* Aktiver (fokuslierter) oranger Button: weißer Rand + Innenring (s. Interface/style.css) */
 .hud-if .hi-btn.primary:focus-visible{background:#fff;outline:2px solid #fff;outline-offset:-3px}
 
+/* Pausenmenü: gleicher Aufbau wie das Menü auf den Karten (.mpPanel) */
+#pauseOverlay .es-panel{width:min(540px,100%);padding:26px 26px 22px;text-align:left}
+#pauseOverlay h1{font-size:clamp(24px,4vw,30px);margin:6px 0 10px;letter-spacing:.04em;text-transform:uppercase;font-weight:800}
+#pauseOverlay p{color:var(--hi-text-dim);font-size:13px;line-height:1.6;margin:0 0 10px}
+#pauseOverlay .es-buttons{justify-content:flex-start;margin-top:20px}
+
 /* ---------------------------------------------------------------- Toast + Interaktions-Prompt (Mondlandschaft) */
 #toast.hud-if{
   position:fixed;left:50%;top:74px;transform:translateX(-50%);z-index:40;pointer-events:none;

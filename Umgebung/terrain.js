@@ -4,7 +4,7 @@
   'use strict';
 
   const SIZE = 120;
-  const SEGMENTS = 96;
+  const SEGMENTS = 200;
   const HALF = SIZE / 2;
 
   function hash(x, z) {
@@ -129,13 +129,13 @@
     // Vorher: ink 0x07141a -> ivory mit shade*0.52 = sehr dunkler Boden.
     // Jetzt: helleres Ink und stärkerer Ivory-Anteil, damit der Mondboden klar erkennbar ist.
     const ink = new T.Color(0x14303a), petrol = new T.Color(0x2e8a92), ivory = new T.Color(0xb8c4c0);
+    const mix = new T.Color();
+    const tone = function (x, z, y) { return mix.copy(ink).lerp(ivory, Math.max(0, Math.min(1, 0.63 + y * 0.05 + fbm(x * 0.05 + 9, z * 0.05 - 4) * 0.35)) * 0.78).lerp(petrol, 0.04); };
     for (let i = 0; i < positions.count; i++) {
       const x = positions.getX(i), z = positions.getZ(i);
       const y = heightAt(x, z);
       positions.setY(i, y);
-      const shade = Math.max(0, Math.min(1, 0.55 + y * 0.06 + hash(i, 7) * 0.16));
-      const color = ink.clone().lerp(ivory, shade * 0.78);
-      if (hash(i, 19) > 0.87) color.lerp(petrol, 0.32);
+      const color = tone(x, z, y);
       colors.push(color.r, color.g, color.b);
     }
     geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
@@ -143,7 +143,7 @@
     // Prozedurale Boden-Textur (Regolith-Korn + Krater) mit Normal-Map; PlaneGeometry hat UVs.
     const groundTex = window.GCNoise ? GCNoise.moonGround(T, 24) : null;
     const ground = new T.Mesh(geometry, new T.MeshStandardMaterial({
-      vertexColors: true, roughness: 0.92, metalness: 0.02, flatShading: true,
+      vertexColors: true, roughness: 0.92, metalness: 0.02,
       map: groundTex ? groundTex.map : null,
       normalMap: groundTex ? groundTex.normalMap : null,
       normalScale: new T.Vector2(0.9, 0.9),
@@ -151,6 +151,21 @@
     }));
     ground.receiveShadow = true;
     group.add(ground);
+
+    // Weite Landschaft: dieselbe Höhenkarte läuft über den Rand des Spielfelds hinaus und geht
+    // ohne Lücke in die Berge am Horizont über. Beginnt knapp unter dem Spielfeldrand.
+    const N = 400, M = 120, OUT = 900, far = [], farC = [], idx = [];
+    for (let j = 0; j <= M; j++) for (let i = 0; i < N; i++) {
+      const a = i / N * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), r0 = (HALF - 1.5) / Math.max(Math.abs(c), Math.abs(s));
+      const r = r0 + (OUT - r0) * Math.pow(j / M, 2), x = c * r, z = s * r, out = Math.max(Math.abs(x), Math.abs(z)) - HALF;
+      let y = heightAt(x, z); const m = smooth(Math.max(0, Math.min(1, (out - 25) / 330)));
+      const r1 = noise(x * 0.0065 + 31, z * 0.0065 + 17), soft = smooth(r1); // runde, alte Mondberge statt Zacken
+      y += m * (soft * soft * 84 + smooth(noise(x * 0.017 + 5, z * 0.017 + 3)) * 20 + noise(x * 0.045, z * 0.045) * 5) - (out < 0 ? 0.25 : 0);
+      far.push(x, y, z); const k = tone(x, z, Math.min(4, y)); farC.push(k.r, k.g, k.b);
+      if (j < M) { const q = j * N + i, w = j * N + (i + 1) % N; idx.push(q, w, q + N, w, w + N, q + N); } // Ring schließt ohne Naht
+    }
+    const wide = new T.BufferGeometry(); wide.setAttribute('position', new T.Float32BufferAttribute(far, 3)); wide.setAttribute('color', new T.Float32BufferAttribute(farC, 3)); wide.setIndex(idx); wide.computeVertexNormals();
+    const wideMesh = new T.Mesh(wide, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.02 })); wideMesh.name = 'Mondlandschaft_Weite'; wideMesh.receiveShadow = true; group.add(wideMesh);
 
     // Ebene zentrale Werftplatte: gute Orientierung und sichere Spawns.
     // Vorher metalness 0.42 ohne EnvMap -> dunkel; jetzt helleres Farbton + Panel-Textur.
@@ -324,6 +339,7 @@
     const core = new T.Mesh(new T.IcosahedronGeometry(1.45, 1), new T.MeshStandardMaterial({
       color: 0xff6a3d, emissive: 0xff6a3d, emissiveIntensity: 1.2, roughness: 0.3, metalness: 0.5
     }));
+    core.name = 'ArenaKern'; core.castShadow = true;
     core.position.y = 2.5;
     group.add(core);
     // Kern: massiver leuchtender Icosaheder (R 1.45) auf Kopfhöhe (Unterseite ~1.05)

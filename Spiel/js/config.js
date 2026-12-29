@@ -44,6 +44,7 @@
       dodgeCooldown: 0.6,    // halbiert von 1.2
       dodgeInvuln: 0.35,
       respawnTime: 4.0,
+      lives: 3,           // Leben je Durchlauf der Übungsarena
       shieldRegenDelay: 4.0,
       shieldRegenRate: 12,
       maxHealth: 100,
@@ -61,6 +62,8 @@
     },
     bots: {
       count: 5,
+      damageMul: 0.13,        // Anteil des Waffenschadens (js/weapons.js), den Bots anrichten …
+      damageMulWave: 0.025,   // … und Zuwachs je Welle
       respawnDelay: 3.0,
       fireCdMin: 0.5,
       fireCdMax: 1.4,

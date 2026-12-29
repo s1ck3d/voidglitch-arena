@@ -15,12 +15,13 @@
 
   const DURATION_MS = 15000;
   const WANTED = ['kipp', 'odra', 'vesper', 'nyxa', 'korvax', 'vanta']; // Reihenfolge wie Viewer-Chips
-  // Die drei Waffen der Übungsarena (Namen wie in js/weapons.js / Spiel/js/game.js)
-  const WEAPONS = ['Wespenstich', 'Drossel', 'Langeder Atempause'];
+  // Die Waffen der Übungsarena (Namen wie in js/weapons.js / Spiel/js/game.js)
+  const WEAPONS = ['Wespenstich', 'Drossel', 'Langeder Atempause', 'Donnerkeil'];
   const WEAPON_INFO = {
-    'Wespenstich': { sub: 'Koil-Karabiner', stat: 'Schaden 24 · hohe Kadenz', key: 'wespenstich' },
-    'Drossel': { sub: 'Schrotlauncher', stat: 'Schaden 12×8 · Nahkampf', key: 'drossel' },
-    'Langeder Atempause': { sub: 'Markscheidgewehr', stat: 'Schaden 90 · Präzision', key: 'langeder' }
+    'Wespenstich': { sub: 'Koil-Karabiner', stat: 'Schaden 17 · Dauerfeuer', key: 'wespenstich' },
+    'Drossel': { sub: 'Schrotlauncher', stat: 'Schaden 12×10 · Nahkampf', key: 'drossel' },
+    'Langeder Atempause': { sub: 'Markscheidgewehr', stat: 'Schaden 95 · Zielfernrohr', key: 'langeder' },
+    'Donnerkeil': { sub: 'Raketenwerfer', stat: 'Flächenschaden 125 · Mauerbrecher', key: 'donnerkeil' }
   };
 
   /* i18n: Texte über window.I18N (js/i18n.js). Fehlt es (z. B. Arena-Seite ohne i18n),
@@ -95,7 +96,7 @@
   const state = {
     open: false, selected: null, weapon: null, deadline: 0, openedAt: 0, raf: 0, timeoutId: 0,
     timed: true,
-    onStart: null, onCancel: null, onWeaponPick: null, auto: false, lastAuto: false
+    onStart: null, onCancel: null, onWeaponPick: null, onSelect: null, auto: false, lastAuto: false
   };
 
   /* ---------------- Waffenauswahl-Fenster (rechts) ---------------- */
@@ -205,11 +206,20 @@
   function select(id) {
     if (!valid(id)) return false;
     state.selected = id;
+    // Auswahl sofort speichern: Ohne Countdown („Waffen & Charakter“) ist der
+    // Bestätigungs-Button „Hauptmenü“ (cancel) – ohne Persistenz wäre die Wahl
+    // verloren und der nächste normale Lauf (Übungsarena) würde den alten Helden laden.
+    // Keys identisch zu go() in der Hauptmenü-glue (game.js): Viewer-ID in beide Keys.
+    try { localStorage.setItem('nullspur-character-id', id); } catch (_) { /* optional */ }
+    try { localStorage.setItem('nullspur-character', id); } catch (_) { /* optional */ }
     const p = preview();
     if (p && p.select) {
       try { p.select(id); } catch (err) { console.error('[HeroSelect] Vorschau-Fehler:', err); }
     }
     renderInfo(id);
+    if (typeof state.onSelect === 'function') {
+      try { state.onSelect(id); } catch (err) { console.error('[HeroSelect] onSelect-Hook-Fehler:', err); }
+    }
     return true;
   }
 
@@ -362,6 +372,7 @@
     state.onStart = typeof opts.onStart === 'function' ? opts.onStart : null;
     state.onCancel = typeof opts.onCancel === 'function' ? opts.onCancel : null;
     state.onWeaponPick = typeof opts.onWeaponPick === 'function' ? opts.onWeaponPick : null;
+    state.onSelect = typeof opts.onSelect === 'function' ? opts.onSelect : null;
     state.auto = false;
     // Startwaffe: Vorgabe des Aufrufers, sonst zuletzt gewählte Waffe, sonst Wespenstich
     let w = opts.weapon;

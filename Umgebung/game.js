@@ -33,7 +33,8 @@
   const WEAPON_I18N_KEYS = {
     'Wespenstich': 'wespenstich',
     'Drossel': 'drossel',
-    'Langeder Atempause': 'langeder'
+    'Langeder Atempause': 'langeder',
+    'Donnerkeil': 'donnerkeil'
   };
   const CLASS_STATS = {
     kipp: { health: 90, shield: 40, speed: 1.15, damage: 12 },
@@ -71,7 +72,8 @@
   const camera = new T.PerspectiveCamera(60, 1, 0.1, 260);
   // Licht angehoben: Helle Seite 1.35 (vorher 0.85), Bodenfarbe heller (0x2a3d46),
   // Sonne 2.9 (vorher 2.1), kaltes Fill von der Gegenseite 1.0 (vorher 0.55).
-  scene.add(new T.HemisphereLight(0xcfe8ff, 0x2a3d46, 1.35));
+  const hemi = new T.HemisphereLight(0xcfe8ff, 0x2a3d46, 1.35);
+  scene.add(hemi);
   const sun = new T.DirectionalLight(0xfff1de, 2.9);
   sun.position.set(18, 32, 12);
   sun.castShadow = true;
@@ -92,6 +94,12 @@
   scene.add(fill);
   // EnvMap (prozedural): Metall-Materialien erhalten Reflexe statt schwarzer Silhouette.
   if (window.GCNoise) { try { scene.environment = GCNoise.makeEnv(T, renderer); } catch (e) { console.warn('[Light] EnvMap fehlgeschlagen:', e); } }
+  // Neue Grafik-Engine (js/gfx.js): übernimmt Licht, Himmel, Materialien, Nachbearbeitung.
+  // Ohne WebGL 2 oder mit ?gfx=0 bleibt der alte Weg (GCAO) aktiv.
+  const GFX = window.ArenaGfx && window.ArenaGfx.supported ? window.ArenaGfx.init({
+    renderer: renderer, scene: scene, camera: camera, sun: sun, hemi: hemi, fill: fill,
+    map: ((params.get('map') || 'moonbase') + '').toLowerCase()
+  }) : null;
   if (window.GC && GC.FX) GC.FX.init(T, scene);
   // Kartenauswahl: ?map=glutwerk → Glutwerk 04, ?map=wueste → Desert Wasteland
   // („Sandbruch – Pumpstation 03“), ?map=insel → Insel-Dschungel („Korallensaum“),
@@ -140,7 +148,7 @@
   const isPegelwerk = mapParam === 'pegelwerk';
   const isBoxMap = isGlutwerk || isWueste || isInsel || isNachtprobe || isWolkenarchiv || isPulsader || isFaltbuch || isTiefbecken || isLichtspiel || isScherbenhof || isKlanggarten || isSchneekehre || isSiegelbank || isMeridian || isFreifahrt || isRuecklauf || isPegelwerk; // rechteckige Karten (96 × 64 [Glutwerk/Wüste/Nachtprobe/Wolkenarchiv/Pulsader], 40 × 32 [Insel], 96 × 80 [Faltbuch], 112 × 80 [Tiefbecken], 128 × 96 [Lichtspiel], 120 × 104, 128 × 96, 115,2 × 76,8 [Schneekehre], 192 × 144, 120 × 88, 168 × 136 [Freifahrt] bzw. 216 × 168 m [Rücklauf])
   const mapNameKey = isGlutwerk ? 'map.glutwerk' : isWueste ? 'map.wueste' : isInsel ? 'map.insel' : isNachtprobe ? 'map.nachtprobe' : isWolkenarchiv ? 'map.wolkenarchiv' : isPulsader ? 'map.pulsader' : isFaltbuch ? 'map.faltbuch' : isTiefbecken ? 'map.tiefbecken' : isLichtspiel ? 'map.lichtspiel' : isScherbenhof ? 'map.scherbenhof' : isKlanggarten ? 'map.klanggarten' : isSchneekehre ? 'map.schneekehre' : isSiegelbank ? 'map.siegelbank' : isMeridian ? 'map.meridian' : isFreifahrt ? 'map.freifahrt' : isRuecklauf ? 'map.ruecklauf' : isPegelwerk ? 'map.pegelwerk' : 'map.moonbase';
-  const mapNameFallback = isGlutwerk ? 'Glutwerk 04' : isWueste ? 'Desert Wasteland' : isInsel ? 'Insel-Dschungel' : isNachtprobe ? 'CTF-Nachtprobe' : isWolkenarchiv ? 'Wolkenarchiv' : isPulsader ? 'CTF-Pulsader' : isFaltbuch ? 'Faltbuch' : isTiefbecken ? 'Tiefbecken' : isLichtspiel ? 'Lichtspiel' : isScherbenhof ? 'Scherbenhof' : isKlanggarten ? 'Klanggarten' : isSchneekehre ? 'Schneekehre' : isSiegelbank ? 'Siegelbank' : isMeridian ? 'Fernmaß' : isFreifahrt ? 'Freifahrt' : isRuecklauf ? 'Rücklauf' : isPegelwerk ? 'Pegelwerk' : 'Mondlandschaft';
+  const mapNameFallback = isGlutwerk ? 'Glutwerk 04' : isWueste ? 'Desert Wasteland' : isInsel ? 'Insel-Dschungel' : isNachtprobe ? 'CTF-Nachtprobe' : isWolkenarchiv ? 'Wolkenarchiv' : isPulsader ? 'CTF-Pulsader' : isFaltbuch ? 'CTF-Faltbuch' : isTiefbecken ? 'Tiefbecken' : isLichtspiel ? 'CTF-Lichtspiel' : isScherbenhof ? 'CTF-Scherbenhof' : isKlanggarten ? 'Klanggarten' : isSchneekehre ? 'CTF-Schneekehre' : isSiegelbank ? 'Siegelbank' : isMeridian ? 'Fernmaß' : isFreifahrt ? 'Freifahrt' : isRuecklauf ? 'Rücklauf' : isPegelwerk ? 'CTF-Pegelwerk' : 'Mondlandschaft';
   function mapName() { return t(mapNameKey, null, mapNameFallback); }
   if (isBoxMap) {
     // Größerer Schattenbereich: Halle/Wüste/Schneekehre und die vergrößerten Karten
@@ -151,10 +159,12 @@
     // Rücklauf (216 × 168, ×2) braucht ±136; Freifahrt (168 × 136, ×2) ±108;
     // Fernmaß (120 × 88) trägt seit der zweiten Etage zwei Hochgerüste bis y = 15,4 m
     // und bekommt deshalb ±74 und eine weitere Schattenkamera (far 170, near 8).
+    if (!GFX) {
     const shadowExtent = (isSiegelbank) ? 120 : (isRuecklauf) ? 136 : (isFreifahrt) ? 108 : (isLichtspiel) ? 80 : (isKlanggarten) ? 78 : (isScherbenhof) ? 76 : (isSchneekehre) ? 72 : (isTiefbecken) ? 70 : (isMeridian) ? 74 : (isFaltbuch) ? 64 : (isPegelwerk) ? 48 : 58;
     sun.shadow.camera.left = sun.shadow.camera.bottom = -shadowExtent;
     sun.shadow.camera.right = sun.shadow.camera.top = shadowExtent;
     sun.shadow.camera.near = 8; sun.shadow.camera.far = (isMeridian) ? 170 : (isRuecklauf) ? 300 : (isWueste || isSchneekehre || isSiegelbank || isFreifahrt || isPegelwerk || isNachtprobe || isWolkenarchiv || isPulsader || isFaltbuch || isTiefbecken || isLichtspiel || isScherbenhof || isKlanggarten) ? 150 : 110;
+    }
   }
   // --- Multiplayer-Rundenablauf (aktiv nur mit ?lobby=CODE) ---------------------
   // Eine Runde dauert 10 Minuten (600 s Spielzeit; der Timer zählt nur, solange
@@ -278,7 +288,9 @@
     location.href = url.toString();
   }
   let terrain, baseAssets, world;
+  const MAP_ID = ((params.get('map') || 'moonbase') + '').toLowerCase();
   let solids = [], ladders = [];
+  let belts = []; // Solids mit laufendem Band (belt)
   // Laser-Fenster (Glutwerk 04): Zustand hier, weil buildWorld() (unten) das
   // Solid der Barriere daran hängt — die Deklaration darf nicht hinter dem
   // ersten buildWorld-Aufruf liegen (TDZ).
@@ -288,23 +300,19 @@
     beamSolid: null, // Solid der Barriere (in Glutwerk gesetzt, sonst null)
     last: null,      // letzter Auslöser (Tests/Debug)
   };
-  // --- CTF (Capture the Flag): Spielzustand für die CTF-Karten (Nachtprobe,
-  // Pulsader). Die Karten liefern flags/flagPoints/ctf (world.ctf); hier lebt
-  // die Take-/Drop-/Return-/Punkt-Logik plus Spectator-60 s. Reine Logik, kein
-  // Szenen-Bau: Flaggen-Status als Text im HUD (Toast/Prompt) und im Scoreboard.
-  const CTF_SPECTATE_S = 60;   // s Zuschauen nach dem Tod (Spectator-Modus)
-  const ctfState = {
-    active: false,             // CTF-Karte? (im buildWorld gesetzt)
-    team: null,                // eigenes Team (Local: erst beim ersten Take belegt; Solo = erstes Team)
-    flags: {},                 // teamId -> { state: 'base'|'carried'|'dropped', carrierId, x, y, z }
-    points: {},                // teamId -> Punkte (Punkte des Teams)
-    last: null,                // letztes Ereignis { kind, team, at } (Tests/Debug)
-    startedAt: 0,              // Spielzeit beim CTF-Start (Spectator-Referenz)
-    spectateUntil: 0,          // Ende der 60-s-Zuschau-Zeit für den lokalen Spieler (0 = keine)
-    lastToastAt: 0,            // letzte HUD-Meldung (Duplikate dämpfen)
-  };
-  // Teams des aktiven CTF: eigene Karte zuerst (Lobby-Anzeige), dann der Rest.
-  let ctfTeams = [];
+  // Capture the Flag: Regeln, Flaggen und Anzeige in Umgebung/ctf.js (ctf.state)
+  const RESPAWN_S = 4;            // s bis zum Respawn auf Karten ohne CTF
+  const CTF_RESPAWN_S = 10;       // CTF mit mehreren Spielern
+  const CTF_RESPAWN_SOLO_S = 5;   // CTF allein gegen Bots
+  function respawnSeconds() { return !ctf.state.active ? RESPAWN_S : realPlayerCount() < 2 ? CTF_RESPAWN_SOLO_S : CTF_RESPAWN_S; }
+  const ctf = window.ArenaCTF.create({
+    T: T, scene: scene, camera: camera, hud: $('hud'), t: t,
+    fighters: function () { return localPlayer ? [localPlayer].concat(bots) : bots; },
+    all: function () { return (localPlayer ? [localPlayer] : []).concat(bots, Array.from(remotePlayers.values())); },
+    me: function () { return localPlayer; }, byId: function (id) { return fighterById(id); }, nameOf: function (f) { return nameOf(f); },
+    toast: function (s) { toast(s); }, sound: function (k, v) { combat.sound(k, v); }, support: function (x, y, z) { return supportAt(x, z, y, 0.3); },
+    onCapture: function (f) { if (f === localPlayer) { score += 300; const el = $('score-text'); if (el) el.textContent = score; } }
+  });
   // Kartenbau als Funktion: glutwerk-assets.js / wueste-assets.js sind ES-Module
   // (deferred) und setzen window.GLUTWERK_ASSETS / window.WUESTE_ASSETS erst NACH
   // dem Parsen von game.js. Ohne Warten fiele der Karten-Zweig hier ins Leere und
@@ -840,32 +848,20 @@
       // spawn world.heightAt(x, z) ohne Sonderfall aufrufen können.
       if (!world.heightAt) world.heightAt = terrain.heightAt;
     }
+    if (window.ArenaAnnex) { try { window.ArenaAnnex.apply(MAP_ID, T, scene, world); } catch (e) { console.error('[Annex]', e); } }
     solids = world.solids;
     ladders = world.ladders || [];
+    // Was sich mit einem Sprung erreichen lässt, trägt auch: Kisten, Pulte, Bänder, Mauern (sonst
+    // rutscht man von der Oberseite sofort wieder ab). Dünne Geländer und hohe Wände bleiben Blocker.
+    solids.forEach(function (s) { if (s.walk === false && s.shape === 'box' && s.top <= 4.2 && Math.min(s.hx, s.hz) >= 0.2 && !s.laserBeam) s.walk = true; });
+    belts = solids.filter(function (s) { return s.belt; });
     // Laser-Fenster (Glutwerk): Solid der Barriere finden und am Zustand hängt.
     if (isGlutwerk && !laserWindow.beamSolid) {
       for (let i = 0; i < solids.length; i++) {
         if (solids[i].laserBeam) { laserWindow.beamSolid = solids[i]; break; }
       }
     }
-    // CTF-Zustand (Nachtprobe/Pulsader): wenn die Karte flags/flagPoints/ctf
-    // liefert, den CTF-Modus aktivieren und je Team den Startzustand setzen.
-    if (world.ctf && world.ctf.enabled && world.flags && world.flags.length) {
-      ctfState.active = true;
-      ctfState.startedAt = 0; // wird im ersten CTF-Frame auf die Spielzeit gesetzt (TDZ-Sicherheit)
-      ctfState.spectateUntil = 0;
-      ctfState.last = null;
-      ctfState.points = {};
-      for (let i = 0; i < world.flags.length; i++) {
-        const f = world.flags[i];
-        ctfState.flags[f.team] = { state: 'base', carrierId: null, x: f.x, y: f.y, z: f.z };
-        ctfState.points[f.team] = 0;
-      }
-      ctfTeams = world.ctf.teams ? world.ctf.teams.slice() : Object.keys(ctfState.flags);
-      // Solo-Spiel: Team des lokalen Spielers festlegen (erste Flagge der Karte).
-      if (!ctfState.team && ctfTeams.length) ctfState.team = ctfTeams[0];
-    }
-    ctfInitBasePositions(); // Basispositionen der Teams aus world.flags setzen
+    ctf.adopt(world);
   }
   // Die Asset-Module setzen window.GLUTWERK_ASSETS / window.WUESTE_ASSETS erst
   // NACH dem Parsen von game.js. Mit defer in index.html sind sie rechtzeitig da;
@@ -976,7 +972,8 @@
   }
 
   const initialChar = resolveCharId();
-  const selectedWeapon = resolveWeaponName();
+  const selectedWeapon = resolveWeaponName() || 'Wespenstich';
+  let currentWeapon = selectedWeapon; // Wechsel im Spiel mit 1/2/3 oder Mausrad
   let storedPlayerName = null;
   try { storedPlayerName = localStorage.getItem('nullspur-player-name'); } catch (_) { /* optional */ }
   lobby.setIdentity({ name: storedPlayerName || t('mp.defaultName', null, 'Arena-Läufer'), charId: initialChar, weapon: selectedWeapon });
@@ -994,6 +991,9 @@
   // HUD-Interface wie in der Arena (Spiel/js/hud-interface.js): gleiche Komponenten,
   // gleiche IDs, gleiches Verhalten (scaleX-Balken, „x / y"-Text, Fähigkeiten, Killfeed).
   const hudUI = window.HudInterface ? new window.HudInterface() : null;
+  // Tod-Overlay (Blur + Abdunkelung), Parität zum Spiel-Fix: wird pro Frame in
+  // frame() über localPlayer.alive ein-/ausgeblendet (Klasse .on). z-index 50
+  // liegt unter dem Respawn-Countdown (55), dieser bleibt also lesbar.
 
   function setHudVisible(on) {
     const hud = $('hud');
@@ -1002,11 +1002,19 @@
     hud.classList.toggle('on', !!on);
     hud.setAttribute('aria-hidden', on ? 'false' : 'true');
   }
+  const combat = window.ArenaCombat.create({
+    scene: scene, camera: camera, input: input, hudRoot: $('hud'), dust: GFX && GFX.theme ? GFX.theme.dust : undefined,
+    trace: function (x, y, z, dx, dy, dz, max, out) { return worldTrace(x, y, z, dx, dy, dz, max, out); },
+    ground: function (x, y, z) { return supportAt(x, z, y, 0.3); },
+    targets: function () { return combatTargets(); }, localId: function () { return network.clientId; }, localTeam: function () { return localPlayer && localPlayer.team; },
+    onHit: function (o, g, d, i) { onCombatHit(o, g, d, i); },
+    onSolid: function (who, solid, x, y, z, d, dx, dz) { if (phys) phys.hit(solid, x, y, z, d, dx, dz, !localPlayer || who !== localPlayer.id); }, onPath: function (x, y, z, dx, dy, dz, l, d, real, who) { if (phys) phys.path(x, y, z, dx, dy, dz, l, d, real, !localPlayer || who !== localPlayer.id); },
+    onBlast: function (x, y, z, r, d, shot) { const w = shot.st.demolish; if (phys) phys.blast(x, y, z, w[0], w[1]); if (localPlayer && localPlayer.alive) { const e = Math.hypot(localPlayer.pos.x - x, (localPlayer.pos.y + 0.9 - y) * 0.8, localPlayer.pos.z - z); if (e < r * 0.8) localPlayer.takeDamage(d * 0.45 * (1 - e / r), localPlayer.id); } }, onAmmo: function () { updateWeapon(); },
+    onWeapon: function (name) { currentWeapon = name; if (localPlayer) { setFighterWeapon(localPlayer, name); updateWeapon(); } try { localStorage.setItem('nullspur-weapon', name); } catch (_) { /* optional */ } }
+  });
   const raycaster = new T.Raycaster();
   const remotePlayers = new Map();
-  const remoteShots = [];
-  const projectiles = [];
-  let bot = null; // Bot-Spieler: füllt die Lücke, solange weniger als 2 echte Spieler da sind
+  const bots = []; // Übungsgegner: füllen die Lücke, solange weniger als 2 echte Spieler da sind
   let localPlayer = null;
   let gameState = 'lobby';
   let lastFrame = performance.now();
@@ -1025,7 +1033,7 @@
     if (window.GC && GC.Sound && GC.Sound.unlock) { try { GC.Sound.unlock(); } catch (_) { /* Audio ist optional */ } }
   }
   // Schuss-Soundart einer Schuss-Definition (WEAPON_SHOTS / GC.chars[*].shot).
-  const SHOT_SOUND_BY_TYPE = { wasp: 'wasp', scatter: 'scatter', rail: 'rail', bolt: 'bolt', takt: 'takt', arc: 'arc', comet: 'comet', sonic: 'bell', ember: 'ember' };
+  const SHOT_SOUND_BY_TYPE = { wasp: 'wasp', scatter: 'scatter', rail: 'rail', rocket: 'scatter', bolt: 'bolt', takt: 'takt', arc: 'arc', comet: 'comet', sonic: 'bell', ember: 'ember' };
   function shotSound(shot) {
     if (!shot) return null;
     if (shot.sound) return shot.sound;
@@ -1048,17 +1056,7 @@
   // Nachladens ist kein Schießen möglich, danach ist das Magazin wieder voll.
   // Die Reserve ist unendlich (HUD zeigt ∞).
   const WCFG = window.NULLSPUR_WEAPONS || { magSize: function () { return 20; }, reloadMs: 2000, defaultMag: 20 };
-  let magSize = WCFG.magSize(selectedWeapon);
-  let mag = magSize;
-  let reloading = false;
-  let reloadT = 0;
-  let ammo = mag; // wird von Schuss/Update mitgeführt (Debug-Getter unten)
-
-  function startReload() {
-    if (reloading) return;
-    reloading = true;
-    reloadT = (WCFG.reloadMs || 2000) / 1000;
-  }
+  // Stand (Magazin je Waffe, Nachladen, Wechsel) verwaltet js/combat.js: combat.load
 
   function toast(text) {
     const el = $('toast');
@@ -1068,23 +1066,29 @@
     toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2800);
   }
 
+  // Ohne Verbindung läuft das Spiel solo weiter: Status und Meldungen erscheinen erst,
+  // wenn einmal eine Verbindung bestand.
+  let wasOnline = false;
   function setNetStatus(state) {
     const el = $('netStatus');
+    if (state.status === 'connected') wasOnline = true;
+    el.style.display = wasOnline ? '' : 'none';
     el.classList.toggle('offline', state.status !== 'connected');
     // state.detail stammt aus Multiplayer/js/network.js (Netzwerktexte, dort nicht
     // lokalisiert); der Fallback hier kommt aus der i18n.
     el.querySelector('span').textContent = state.detail || t('mp.status.' + state.status, null, state.status);
-    if (state.status === 'error' || state.status === 'reconnecting') toast(state.detail || t('env.net.interrupted', null, 'Verbindung unterbrochen'));
+    if (wasOnline && (state.status === 'error' || state.status === 'reconnecting')) toast(state.detail || t('env.net.interrupted', null, 'Verbindung unterbrochen'));
   }
 
   network.on('status', setNetStatus);
   network.on('ping', function (ping) { $('pingText').textContent = ping + ' ms'; });
-  network.on('disconnect', function () { if (gameState === 'playing') toast(t('mp.status.reconnecting', null, 'Verbindung unterbrochen – versuche erneut …')); });
+  network.on('disconnect', function () { if (wasOnline && gameState === 'playing') toast(t('mp.status.reconnecting', null, 'Verbindung unterbrochen – versuche erneut …')); });
   network.on('error', function (error) { console.warn('[Multiplayer]', error && error.message ? error.message : error); });
 
   function nameOf(player) { return String(player.name || t('mp.defaultName', null, 'Arena-Läufer')).slice(0, 24); }
   // Anzeige-Name des Charakters (GC.chars); der Schussname wird über chars.<id>.shot lokalisiert.
   function displayChar(player) { return window.GC.chars[player.charId] ? window.GC.chars[player.charId].name : player.charId; }
+  function gunName(f) { return t('weapon.' + (WEAPON_I18N_KEYS[f.weaponName] || 'wespenstich') + '.label', null, f.weaponName); }
   function shotName(shot, charId) {
     const key = (charId && CHAR_IDS.indexOf(charId) >= 0) ? charId : null;
     return key ? t('chars.' + key + '.shot', null, shot ? shot.name : '') : (shot ? shot.name : '');
@@ -1102,6 +1106,7 @@
       holder.add(box);
       model = { height: 1.8, centerY: 0.9, muzzle: null, update: function () {} };
     }
+    holder.userData.gxDyn = true;
     if (model.muzzle) model.muzzle.visible = false;
     if (window.GCOptimize) {
       try {
@@ -1112,12 +1117,14 @@
     if (window.GCNoise) { try { GCNoise.applyArmorNormals(T, holder); } catch (error) { console.warn('[Tex] Normal-Maps fehlgeschlagen:', error); } }
     // Gewählte Waffe als eigenes 3D-Modell an die Waffengruppe hängen
     if (window.NULLSPUR_WEAPON_MODELS) {
-      const wname = (isLocal && selectedWeapon) ? selectedWeapon : (player.weapon || null);
-      if (wname) {
-        try { window.NULLSPUR_WEAPON_MODELS.apply(T, model, wname); }
-        catch (error) { console.warn('[Waffenmodell] Anhängen fehlgeschlagen:', error); }
-      }
+      const wname = isLocal ? currentWeapon : (WEAPON_SHOTS[player.weapon] ? player.weapon : WCFG.order[0]);
+      try {
+        // Eigene Figur: alle drei Waffen vorab bauen, damit der Wechsel im Kampf nicht ruckelt.
+        if (isLocal) WCFG.order.forEach(function (n) { window.NULLSPUR_WEAPON_MODELS.apply(T, model, n); });
+        window.NULLSPUR_WEAPON_MODELS.apply(T, model, wname);
+      } catch (error) { console.warn('[Waffenmodell] Anhängen fehlgeschlagen:', error); }
     }
+    if (GFX) GFX.patchTree(holder, true);
     const stats = CLASS_STATS[player.charId] || CLASS_STATS.vanta;
     const fighter = {
       id: player.id, name: player.name, charId: player.charId, holder: holder, model: model,
@@ -1140,8 +1147,7 @@
     };
     // Waffe aus der Player-Identität (lobby.current.players[id].weapon)
     // oder aus dem State-Update. Lokaler Spieler: aus dem Menü/loadout.
-    if (isLocal && selectedWeapon) fighter.weaponName = selectedWeapon;
-    else if (player.weapon && WEAPON_SHOTS[player.weapon]) fighter.weaponName = player.weapon;
+    fighter.weaponName = isLocal ? currentWeapon : (WEAPON_SHOTS[player.weapon] ? player.weapon : WCFG.order[0]);
     // Name mit Charakter-Info für die Lobby-Anzeige
     fighter.displayName = player.name + ' · ' + displayChar(player);
     fighter.spawn = function (x, z, yaw) {
@@ -1172,17 +1178,16 @@
       // vorhergesagten Treffer, Getroffener beim 'hit'-Event), kein Sync nötig.
       if (window.GC && GC.FX && GC.FX.blood) GC.FX.blood(fighter.pos.x, fighter.pos.y + 1.15, fighter.pos.z);
       if (fighter.isLocal) {
-        updateVitals();
-        showHitmarker(true);
+        updateVitals(); fighter.hurtAt = elapsed; combat.hurt(amount);
         sfx('hurt', 0.9); // eigener Treffer hörbar
         // Schadens-Vignette + Richtungsbogen wie in der Arena (hud-interface.js).
         if (hudUI && localPlayer) {
           let ang = null;
           const attacker = attackerId === localPlayer.id ? localPlayer
-            : (attackerId === BOT_ID ? bot : remotePlayers.get(attackerId));
+            : (botById(attackerId) || remotePlayers.get(attackerId));
           if (attacker && attacker.pos) {
             // Winkel des Angreifers relativ zur Blickrichtung des lokalen Spielers.
-            ang = (Math.atan2(attacker.pos.x - localPlayer.pos.x, attacker.pos.z - localPlayer.pos.z) - localPlayer.yaw) * 180 / Math.PI;
+            ang = (input.yaw - Math.atan2(attacker.pos.x - localPlayer.pos.x, attacker.pos.z - localPlayer.pos.z)) * 180 / Math.PI;
           }
           hudUI.damage(amount, ang);
         }
@@ -1190,52 +1195,28 @@
       if (fighter.health <= 0) {
         fighter.alive = false;
         fighter.deaths++;
-        fighter.holder.visible = false;
-        // CTF: Wird der Flaggen-Träger abgeschossen, bleibt die Flagge an der
-        // Stelle liegen, wo er getroffen wurde (Drop), und ist wieder aufnehmbar.
-        if (ctfState.active) dropFlagFor(fighter.id);
+        fighter.holder.visible = false; combat.death(fighter.pos, WCFG.visualOf(fighter.weaponName).shot.color);
+        ctf.drop(fighter); // Träger verliert die Flagge an Ort und Stelle
         if (fighter.isLocal) {
           deaths++;
-          if (ctfState.active) {
-            // CTF-Tod: 60 s Zuschauen (Spectator) – die Kamera bleibt am Ort des
-            // Todes, danach erst der Respawn. Toast meldet die Wartezeit.
-            // Spectator-Start = Spielzeit + 60 s (Referenz startedAt, TDZ-sicher).
-            ctfState.spectateUntil = ctfState.startedAt + CTF_SPECTATE_S;
-            toast(t('env.death.spectator', null, 'Ausgeschaltet. Spectator 60 s — Respawn danach.'));
-            if (hudUI) {
-              const attacker = attackerId && attackerId !== localPlayer.id ? (attackerId === BOT_ID ? bot : remotePlayers.get(attackerId)) : null;
-              const weapon = attacker ? shotName(attacker.shot, attacker.charId) : shotName(window.GC.chars[fighter.charId] ? window.GC.chars[fighter.charId].shot : null, fighter.charId);
-              hudUI.addKillFeedEntry(attacker ? attacker.name : t('env.killfeed.unknown', null, 'Unbekannt'), nameOf(fighter), weapon, false);
-            }
-            setTimeout(function () {
-              if (!fighter.alive && gameState === 'playing' && ctfState.spectateUntil <= elapsed) respawnLocal();
-            }, (CTF_SPECTATE_S + 1) * 1000);
-          } else {
-            toast(t('env.death.respawn4s', null, 'Ausgeschaltet. Respawn in 4 s.'));
-            if (hudUI) {
-              const attacker = attackerId && attackerId !== localPlayer.id ? (attackerId === BOT_ID ? bot : remotePlayers.get(attackerId)) : null;
-              const weapon = attacker ? shotName(attacker.shot, attacker.charId) : shotName(window.GC.chars[fighter.charId] ? window.GC.chars[fighter.charId].shot : null, fighter.charId);
-              hudUI.addKillFeedEntry(attacker ? attacker.name : t('env.killfeed.unknown', null, 'Unbekannt'), nameOf(fighter), weapon, false);
-            }
-            setTimeout(function () {
-              if (!fighter.alive && gameState === 'playing') respawnLocal();
-            }, 4000);
-          }
+          // Tod-Anzeige mit Countdown (js/death-screen.js); frame() belebt den Spieler nach Ablauf wieder.
+          fighter.respawnTotal = respawnSeconds(); fighter.respawnAt = elapsed + fighter.respawnTotal;
+          const attacker = attackerId && attackerId !== localPlayer.id ? (botById(attackerId) || remotePlayers.get(attackerId)) : null;
+          fighter.killedBy = attacker ? attacker.name + (gunName(attacker) ? ' · ' + gunName(attacker) : '') : '';
+          if (hudUI) hudUI.addKillFeedEntry(attacker ? attacker.name : t('env.killfeed.unknown', null, 'Unbekannt'), nameOf(fighter), attacker ? gunName(attacker) : '', false);
         }
         if (attackerId && attackerId !== fighter.id) {
-          const attacker = attackerId === localPlayer.id ? localPlayer : (attackerId === BOT_ID ? bot : remotePlayers.get(attackerId));
+          const attacker = attackerId === localPlayer.id ? localPlayer : (botById(attackerId) || remotePlayers.get(attackerId));
           if (attacker) attacker.kills++;
           if (attackerId === localPlayer.id) {
             kills++;
             score += 100;
             const scoreEl = $('score-text');
             if (scoreEl) scoreEl.textContent = score;
-            toast(t('env.killfeed.eliminated', { name: fighter.name }, 'Eliminiert: ' + fighter.name));
-            sfx('bell', 0.7); // Bestätigungsklang für den Abschuss
             if (hudUI) {
-              hudUI.addKillFeedEntry(nameOf(localPlayer), nameOf(fighter), shotName(localPlayer.shot, localPlayer.charId), true);
+              hudUI.addKillFeedEntry(nameOf(localPlayer), nameOf(fighter), gunName(localPlayer), true);
             }
-          }
+          } else if (attacker && !fighter.isLocal && hudUI) hudUI.addKillFeedEntry(nameOf(attacker), nameOf(fighter), gunName(attacker), false);
         }
       }
       return true;
@@ -1243,6 +1224,24 @@
     return fighter;
   }
 
+  // CTF: Spawnwahl nach Team. Spawns mit `team`-Feld werden im CTF-Modus auf das
+  // eigene Team gefiltert (kobalt/mint, west/east, marineblau/violett,
+  // petrol/koralle, …). Gibt es keine passende Gruppe (Karte ohne team-Felder
+  // wie nachtprobe/pulsader oder unbekanntes Team), bleibt es beim bisherigen
+  // Verhalten: alle Spawns der Karte. Liefert null ohne Karten-Spawns.
+  function pickSpawn(team) {
+    const spawns = (world && world.spawns) || [];
+    if (!spawns.length) return null;
+    let pool = spawns;
+    if (ctf.state.active && team) {
+      const own = [];
+      for (let i = 0; i < spawns.length; i++) {
+        if (spawns[i].team === team) own.push(spawns[i]);
+      }
+      if (own.length) pool = own;
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
   function spawnLocal() {
     if (localPlayer) { scene.remove(localPlayer.holder); localPlayer = null; }
     if (vehicle) { vehicle = null; setPrompt(''); } // Respawn löst das Fahrzeug, der Rover bleibt stehen
@@ -1250,7 +1249,8 @@
     let x, z, yaw;
     if (world.spawns && world.spawns.length) {
       // Karte-spawns (Glutwerk: Startkammern West/Ost; Mond: Kreis-Listen) wählen.
-      const sp = world.spawns[Math.floor(Math.random() * world.spawns.length)];
+      // CTF: nur Spawns des eigenen Teams (Fallback: alle Spawns, s. pickSpawn).
+      const sp = pickSpawn(ctf.state.team);
       x = sp.x; z = sp.z; yaw = sp.yaw || 0;
     } else {
       const angle = Math.random() * Math.PI * 2;
@@ -1258,14 +1258,11 @@
       x = Math.sin(angle) * radius; z = Math.cos(angle) * radius; yaw = angle + Math.PI;
     }
     localPlayer = createFighter({ id: network.clientId, name: lobby.name, charId: lobby.charId }, true);
+    localPlayer.team = ctf.state.active ? ctf.state.team : null;
     localPlayer.spawn(x, z, yaw);
     input.yaw = localPlayer.yaw;
     input.pitch = 0.12;
-    // Respawn: Magazin wieder voll, kein Nachladen läuft.
-    mag = magSize;
-    ammo = mag;
-    reloading = false;
-    reloadT = 0;
+    combat.load.select(currentWeapon, true); combat.load.refill(); combat.rig.reset(); localPlayer.invuln = 2;
     updateVitals();
     updateWeapon();
   }
@@ -1296,7 +1293,7 @@
     else $('weapon-text').textContent = wname;
     // Munitionsanzeige: Magazinstand / unendliche Reserve; Nachladen sichtbar.
     const ammoEl = $('ammoText');
-    if (ammoEl) ammoEl.textContent = reloading ? t('hud.reloading', null, 'Nachladen') : (mag + ' / ∞');
+    if (ammoEl) ammoEl.textContent = combat.load.reloading ? t('hud.reloading', null, 'Nachladen') : (combat.load.mag + ' / ' + combat.load.stats.mag);
   }
 
   function showHitmarker(hit) {
@@ -1330,22 +1327,14 @@
     if (!hudUI) return;
     const players = lobby.current ? Object.values(lobby.current.players) : [];
     const youSuffix = ' (' + t('hud.you', null, 'DU') + ')';
-    const rows = players.map(function (player) {
-      const isSelf = player.id === network.clientId;
-      return {
-        name: nameOf(player) + (isSelf ? youSuffix : ''),
-        kills: isSelf ? kills : 0,
-        deaths: isSelf ? deaths : 0,
-        score: isSelf ? score : 0,
-        me: isSelf
-      };
-    });
-    if (!rows.length && localPlayer) {
-      rows.push({ name: nameOf(localPlayer) + youSuffix, kills: kills, deaths: deaths, score: score, me: true });
-    }
+    const side = function (f) { return f && f.team && ctf.state.active ? '[' + ctf.label(f.team) + '] ' : ''; };
+    const rows = localPlayer ? [{ name: side(localPlayer) + nameOf(localPlayer) + youSuffix, kills: kills, deaths: deaths, score: score, me: true }] : [];
+    remotePlayers.forEach(function (r) { rows.push({ name: side(r) + nameOf(r), kills: r.kills, deaths: r.deaths, score: r.score, me: false }); });
+    bots.forEach(function (b) { rows.push({ name: side(b) + nameOf(b) + ' (Bot)', kills: b.kills, deaths: b.deaths, score: b.kills * 100 + (b.captures || 0) * 300, me: false }); });
+    rows.sort(function (a, b) { return b.score - a.score; });
     const timeRows = [
       { name: t('env.sb.missionTime', null, 'Missionszeit'), value: window.HudInterface.formatTime(elapsed), status: frozenMatch() ? t('sb.time.paused', null, 'pausiert') : t('sb.time.running', null, 'läuft'), me: true },
-      { name: t('hud.ammo', null, 'Munition'), value: mag + ' / ∞', status: reloading ? t('hud.reloading', null, 'Nachladen') : t('sb.time.ready', null, 'bereit') }
+      { name: t('hud.ammo', null, 'Munition'), value: combat.load.mag + ' / ' + combat.load.stats.mag, status: combat.load.reloading ? t('hud.reloading', null, 'Nachladen') : t('sb.time.ready', null, 'bereit') }
     ];
     if (MP_ENABLED) {
       if (mpMatch.phase === 'intermission') {
@@ -1402,13 +1391,17 @@
         target.health = Math.max(0, target.health - event.damage);
       }
     }
+    if (event.kind === 'break' && phys && event.data) phys.remote(event.data);
+    if (event.kind === 'super') superfx.show(event.type, event.data);
     if (event.kind === 'leave') {
       const remote = remotePlayers.get(event.clientId);
       if (remote) { scene.remove(remote.holder); remotePlayers.delete(event.clientId); }
       updatePlayerList();
     }
-    // CTF-Ereignisse aus dem Netzwerk anwenden (take/drop/return/point).
-    if (event.kind && event.kind.indexOf('ctf-') === 0) applyCtfEvent(event);
+    if (event.kind === 'chat' && typeof event.text === 'string') {
+      const from = remotePlayers.get(event.senderId) || (lobby.current && lobby.current.players[event.senderId]);
+      if (from) { chat.add(nameOf(from), event.text, from.team && ctf.state.active ? ctf.COLOR[from.team] : null); combat.sound('hit', 0.35); }
+    }
   });
   lobby.on('state', function (message) {
     if (message.senderId === network.clientId) return;
@@ -1439,8 +1432,8 @@
     remote.holder.visible = remote.alive;
     remote.score = message.state.score || 0;
     // CTF: Team + Flaggen-Zustand des Remotes mitnehmen (HUD/Scoreboard/Tests).
-    if (message.state.team) remote.team = message.state.team;
-    if (message.state.ctf) remote.ctf = message.state.ctf;
+    remote.kills = message.state.kills | 0; remote.deaths = message.state.deaths | 0;
+    if (ctf.state.active) { if (ctf.TEAMS.indexOf(message.state.team) >= 0) remote.team = message.state.team; ctf.merge(message.state.ctf); balanceTeam(); }
     remote.lastStateAt = performance.now();
   });
 
@@ -1456,7 +1449,8 @@
       if (!player) return;
       const remote = createFighter(player, false);
       if (world.spawns && world.spawns.length) {
-        const sp = world.spawns[Math.floor(Math.random() * world.spawns.length)];
+        // CTF: Spawn des Mitspielers aus seinem Team, sonst alle Spawns.
+        const sp = pickSpawn(player.team);
         remote.spawn(sp.x, sp.z, sp.yaw || 0);
       } else {
         const angle = Math.random() * Math.PI * 2;
@@ -1466,44 +1460,66 @@
     });
   }
 
-  // --- Bot-Spieler (Trainingspartner) ------------------------------------------
-  // Solange weniger als 2 ECHTE Spieler im Spiel sind (Solo oder genau 1 Spieler,
-  // ob ohne oder mit Lobby), spielt ein Bot mit: läuft herum, schießt auf den
-  // lokalen Spieler, hält sich an Karten-Spawns und Kollision. Sobald 2 oder mehr
-  // echte Spieler da sind, verschwindet er wieder (removeBot); fallen sie unter 2,
-  // kommt er zurück (addBot). Der Bot ist rein lokal (kein Broker-Sync): andere
-  // Clients sehen ihn nicht, er ist ein einfacher lokaler Mitspieler.
-  const BOT_ID = 'bot-trainer';
+  // --- Teams ----------------------------------------------------------------------
+  // T oder die Schaltfläche im Menü wechselt das Team: neuer Start an der anderen Basis.
+  let teamSwitchAt = -9, teamChosen = false;
+  function setTeam(team) {
+    ctf.state.team = team; if (!localPlayer) return;
+    ctf.drop(localPlayer); spawnLocal(); lobby.sendState(snapshot());
+    // gegen Bots: dafür wechselt ein Bot auf die andere Seite, damit es ausgeglichen bleibt
+    const b = bots.filter(function (x) { return x.team === team && !ctf.carried(x.id); })[0]; if (b && bots.length) { b.team = ctf.other(team); placeBot(b); }
+  }
+  function switchTeam() {
+    if (!ctf.state.active || gameState !== 'playing' || !localPlayer || !localPlayer.alive) return;
+    if (elapsed - teamSwitchAt < 5) { toast(t('ctf.switchWait', null, 'Teamwechsel ist gleich wieder möglich.')); return; }
+    teamSwitchAt = elapsed; teamChosen = true; setTeam(ctf.other(ctf.state.team));
+    toast(t('ctf.switched', { team: ctf.label(ctf.state.team) }, 'Du spielst jetzt für Team ' + ctf.label(ctf.state.team) + '.'));
+  }
+  // Einstieg im Mehrspieler: in den ersten Sekunden ins kleinere Team (bei Gleichstand der Kennung nach)
+  let enteredAt = -1;
+  function balanceTeam() {
+    if (teamChosen || !localPlayer || enteredAt < 0 || elapsed - enteredAt > 6) return; let same = 1, foe = 0, last = true;
+    remotePlayers.forEach(function (r) { if (!r.team) return; if (r.team === ctf.state.team) { same++; if (r.id > network.clientId) last = false; } else foe++; });
+    if (same - foe >= 2 && last) setTeam(ctf.other(ctf.state.team));
+  }
 
-  function botCharId() {
-    // Neuen Charakter nehmen, damit Bot und lokaler Spieler unterschiedlich aussehen.
+  // --- Bot-Spieler ----------------------------------------------------------------
+  // Bots füllen das Feld, solange weniger als 2 echte Spieler da sind (Solo oder allein in der
+  // Lobby), und verschwinden sofort, wenn ein zweiter Mensch beitritt. Sie kämpfen auch
+  // gegeneinander; auf CTF-Karten spielen sie in Teams, holen, schützen und bringen Flaggen.
+  // Rein lokal: andere Rechner sehen sie nicht.
+  const BOT_ID = 'bot-trainer'; // Kennung des ersten Bots; weitere: bot-trainer-1, -2 …
+  const BOT_NAMES = ['ATLAS', 'RIFT', 'NOVA', 'KESTREL', 'VEGA'];
+  const BOT_VS_BOT = 2.4; // Bots untereinander: mehr Schaden, damit Gefechte enden
+  function botCount() { return ctf.state.active ? 5 : 4; }
+  const BOT_DAMAGE = 0.2, BOT_SHOOTERS = 2; // Bots treffen seltener und schwächer als Spieler
+  function botById(id) { for (let i = 0; i < bots.length; i++) if (bots[i].id === id) return bots[i]; return null; }
+
+  function spawnBot(i) {
+    // Jede Figur anders als der Spieler, jede Waffe mindestens einmal im Feld.
     const others = CHAR_IDS.filter(function (id) { return id !== initialChar; });
-    return others[Math.floor(Math.random() * others.length)] || CHAR_IDS[0];
+    const bot = createFighter({ id: i ? BOT_ID + '-' + i : BOT_ID, name: BOT_NAMES[i % BOT_NAMES.length], charId: others[(i + botSeed) % others.length], weapon: WCFG.order[(i + botSeed) % 3] }, false);
+    if (ctf.state.active) { let red = ctf.state.team === 'rot' ? 1 : 0, blue = 1 - red; bots.forEach(function (b) { if (b.team === 'rot') red++; else blue++; }); bot.team = red < blue ? 'rot' : blue < red ? 'blau' : ctf.other(ctf.state.team); }
+    placeBot(bot); bot.botState = newBotBrain(bot.weaponName); bot.botState.role = ctf.state.active && bots.filter(function (b) { return b.team === bot.team; }).length % 3 === 1 ? 'defend' : 'attack';
+    bots.push(bot);
   }
-
-  function spawnBot() {
-    const charId = botCharId();
-    bot = createFighter({ id: BOT_ID, name: t('env.bot.name', null, 'Bot · Trainer'), charId: charId, weapon: null }, false);
-    // Karten-Spawns (Glutwerk/Wüste: Startkammern) oder Zufallsring wie spawnLocal.
-    let x, z, yaw;
-    if (world.spawns && world.spawns.length) {
-      const sp = world.spawns[Math.floor(Math.random() * world.spawns.length)];
-      x = sp.x; z = sp.z; yaw = sp.yaw || 0;
-    } else {
-      const angle = Math.random() * Math.PI * 2;
-      const radius = 5 + Math.random() * 9;
-      x = Math.sin(angle) * radius; z = Math.cos(angle) * radius; yaw = angle + Math.PI;
+  const botSeed = Math.floor(Math.random() * 15);
+  // Einstiegspunkt möglichst weit weg vom Spieler (CTF: beim Gegnerteam)
+  function placeBot(bot) {
+    let best = null, bd = -1;
+    for (let k = 0; k < 6; k++) {
+      let c;
+      if (world.spawns && world.spawns.length) { const sp = pickSpawn(bot.team); c = { x: sp.x + (Math.random() - 0.5) * 2, z: sp.z + (Math.random() - 0.5) * 2, yaw: sp.yaw || 0 }; }
+      else { const a = Math.random() * Math.PI * 2, rad = 12 + Math.random() * 12; c = { x: Math.sin(a) * rad, z: Math.cos(a) * rad, yaw: a + Math.PI }; }
+      let d = localPlayer ? Math.hypot(c.x - localPlayer.pos.x, c.z - localPlayer.pos.z) : 10;
+      bots.forEach(function (b) { if (b !== bot && b.alive) d = Math.min(d, Math.hypot(c.x - b.pos.x, c.z - b.pos.z) * 3); });
+      if (d > bd) { bd = d; best = c; }
     }
-    bot.spawn(x, z, yaw);
-    bot.botState = newBotBrain();
-    scene.add(bot.holder);
+    bot.spawn(best.x, best.z, best.yaw); bot.invuln = 0.6;
+    if (bot.botState) { bot.botState.seen = 0; bot.botState.pauseIn = 1; }
   }
 
-  function removeBot() {
-    if (!bot) return;
-    scene.remove(bot.holder);
-    bot = null;
-  }
+  function removeBots() { bots.forEach(function (b) { scene.remove(b.holder); }); bots.length = 0; ctf.reset(); } // Punkte gegen Bots zählen nicht weiter
 
   // Echte Spielerzahl (Solo zählt als 0; ein Lobby-Eintrag ist ein echter Spieler).
   function realPlayerCount() {
@@ -1512,196 +1528,155 @@
   }
 
   function ensureBot() {
-    const shouldHaveBot = realPlayerCount() < 2;
-    if (shouldHaveBot && !bot && gameState === 'playing' && localPlayer) spawnBot();
-    else if (!shouldHaveBot && bot) removeBot();
+    const want = realPlayerCount() < 2;
+    // Höchstens eine Figur je Bild bauen (Modellbau ist teuer).
+    if (want && bots.length < botCount() && gameState === 'playing' && localPlayer) spawnBot(bots.length);
+    else if (!want && bots.length) removeBots();
   }
 
-  // Bot-Treffer auf den lokalen Spieler (Bot ist kein Broker-Client, kein 'hit'-Event):
-  // Schaden direkt an takeDamage, Respawn nach 4 s an einem Karten-Spawn. In CTF
-  // gilt für den Bot ebenfalls der 60-s-Spectator (Zuschauen vor dem Wiedereinstieg).
-  function botTakeDamage(amount, attackerId) {
+  // Treffer auf einen Bot (kein Broker-Client, kein 'hit'-Event): Schaden direkt,
+  // Rückkehr nach 4 s, im CTF nach der Zuschauerzeit.
+  function botTakeDamage(bot, amount, attackerId) {
     if (!bot || !bot.alive) return;
     bot.takeDamage(amount, attackerId);
-    if (!bot.alive && gameState === 'playing') {
-      setTimeout(function () {
-        if (!bot || bot.alive || gameState !== 'playing') return;
-        let x, z, yaw;
-        if (world.spawns && world.spawns.length) {
-          const sp = world.spawns[Math.floor(Math.random() * world.spawns.length)];
-          x = sp.x; z = sp.z; yaw = sp.yaw || 0;
-        } else {
-          const angle = Math.random() * Math.PI * 2;
-          x = Math.sin(angle) * 8; z = Math.cos(angle) * 8; yaw = angle;
-        }
-        bot.spawn(x, z, yaw);
-      }, ctfState.active ? (CTF_SPECTATE_S + 1) * 1000 : 4000);
+    if (bot.botState) bot.botState.seen = Math.max(bot.botState.seen, 0.3); // Beschuss macht aufmerksam
+    if (!bot.alive) bot.respawnAt = elapsed + respawnSeconds();
+  }
+
+  // Bot-Verhalten: Annähern, auf Waffendistanz seitlich laufen, nur bei freier Sicht
+  // schießen – in kurzen Salven, nach einer Reaktionszeit und mit Zielfehler, der sich
+  // langsam verringert. Kollision/Gelände wie updateLocal (resolveMove + supportAt).
+  const BOT_RANGE = { 'Wespenstich': [11, 18], 'Drossel': [4.5, 7.5], 'Langeder Atempause': [20, 30] };
+  function newBotBrain(weapon) {
+    const rg = BOT_RANGE[weapon] || BOT_RANGE.Wespenstich;
+    return { range: rg, dist: rg[0] + Math.random() * (rg[1] - rg[0]), dir: Math.random() < 0.5 ? 1 : -1, flipIn: 1, distIn: 3, jumpIn: 3, stuckT: 0, avoidT: 0, avoidDir: 1, los: false, losIn: Math.random() * 0.2, tgt: null, tgtIn: 0, field: { age: Math.random() * 0.6 }, goal: null, spotIn: 0, spot: null, role: 'attack', seen: 0, burst: 0, pauseIn: 1.5, err: 0.1, errA: Math.random() * 6, wind: 0, walk: 0, side: 1, face: 0 };
+  }
+  let nav = null;
+  function navBlocked(x, y, z, r) {
+    const list = shotSolidList();
+    for (let i = 0; i < list.length; i++) { const e = list[i], dx = x - e.s.x, dz = z - e.s.z, lim = e.bound + r; if (e.s.enabled === false || dx * dx + dz * dz > lim * lim) continue; for (let k = 0; k < 5; k++) if (insideSolid(e, x + (k === 1 ? r : k === 2 ? -r : 0), y, z + (k === 3 ? r : k === 4 ? -r : 0))) return true; }
+    return false;
+  }
+  function updateBots(dt) {
+    if (!bots.length) return;
+    if (!nav) nav = window.ArenaNav.create({ world: world, support: supportAt, blocked: navBlocked, inBounds: inBounds, stepUp: STEP_UP });
+    if (!nav.ready) nav.scan(400);
+    for (let i = 0; i < bots.length; i++) { const b = bots[i]; if (!b.alive && elapsed >= b.respawnAt) placeBot(b); updateBot(b, dt); }
+  }
+  function isFoe(a, b) { return a !== b && b.alive && !(a.team && a.team === b.team); }
+  function clearSight(bot, f) {
+    _be.copy(bot.pos); _be.y += 1.5; _bd.set(f.pos.x - _be.x, f.pos.y + 1.2 - _be.y, f.pos.z - _be.z); const l = _bd.length(); _bd.divideScalar(l || 1);
+    return l < 70 && worldTrace(_be.x, _be.y, _be.z, _bd.x, _bd.y, _bd.z, l, _bh) >= l - 0.3;
+  }
+  // Gegnerwahl: nah und sichtbar zuerst; auf wen schon andere Bots gehen, der ist weniger verlockend
+  function pickTarget(bot, bs) {
+    let best = null, bv = 1e9; const all = [localPlayer].concat(bots);
+    for (let i = 0; i < all.length; i++) {
+      const f = all[i]; if (!isFoe(bot, f)) continue; let v = f.pos.distanceTo(bot.pos) + Math.abs(f.pos.y - bot.pos.y) * 2;
+      for (let k = 0; k < bots.length; k++) if (bots[k] !== bot && bots[k].alive && bots[k].botState.tgt === f) v += f === localPlayer ? 14 : 8;
+      if (ctf.carried(f.id)) v *= 0.45; if (f === bs.tgt) v *= 0.75; if (v < bv + 25 && v < 60 && !clearSight(bot, f)) v += 25; if (v < bv) { bv = v; best = f; }
     }
+    return best;
+  }
+  // CTF-Auftrag: Wohin läuft der Bot? hold = dort bleiben und die Umgebung sichern
+  const _goal = { x: 0, y: 0, z: 0, hold: false, run: false };
+  function botGoal(bot, bs, dt) {
+    const S = ctf.state, own = S.flags[bot.team], foe = S.flags[ctf.other(bot.team)], put = function (x, y, z, hold, run) { _goal.x = x; _goal.y = y; _goal.z = z; _goal.hold = hold; _goal.run = run; return _goal; };
+    if (foe.state === 'carried' && foe.carrierId === bot.id) return own.state === 'base' ? put(own.baseX, own.baseY, own.baseZ, false, true) : own.state === 'dropped' ? put(own.x, own.y, own.z, false, true) : put(own.baseX, own.baseY, own.baseZ, true, true);
+    if (own.state === 'dropped' && Math.hypot(own.x - bot.pos.x, own.z - bot.pos.z) < (bs.role === 'defend' ? 200 : 30)) return put(own.x, own.y, own.z, false, true);
+    if (own.state === 'carried' && (bs.role === 'defend' || Math.hypot(own.x - bot.pos.x, own.z - bot.pos.z) < 25)) return put(own.x, own.y, own.z, false, false);
+    if (bs.role === 'attack') return put(foe.x, foe.y, foe.z, foe.state === 'carried', false); // holen oder den Träger begleiten
+    bs.spotIn -= dt; if (!bs.spot || bs.spotIn <= 0) { const a = Math.random() * 6.283, r = 4 + Math.random() * 7; bs.spot = { x: own.baseX + Math.sin(a) * r, z: own.baseZ + Math.cos(a) * r }; bs.spotIn = 3 + Math.random() * 4; }
+    return put(bs.spot.x, own.baseY, bs.spot.z, true, false);
   }
 
-  // Bot-Bewegung + Schießen: läuft auf den Spieler zu und umkreist ihn dann in
-  // ähnlichem Abstand (Zielring ~4–7 m) wild – häufig wechselnde Laufrichtung,
-  // wechselnder Radius, Zickzack, Sprünge und Schüsse auf den Gegner. Kollision/
-  // Gelände wie updateLocal (resolveMove + supportAt), Kartengrenze und Solids
-  // werden über die bestehenden Helfer beachtet.
-  function newBotBrain() {
-    return {
-      orbitDir: Math.random() < 0.5 ? 1 : -1, // +1 / -1 = Richtung um den Spieler
-      orbitRadius: 4.2 + Math.random() * 2.4, // Zielabstand 4,2–6,6 m
-      flipIn: 0.45 + Math.random() * 0.9,     // Richtungswechsel alle ~0,45–1,35 s
-      radiusIn: 0.8 + Math.random() * 1.5,
-      jumpIn: 0.3 + Math.random() * 0.9,
-      zigSeed: Math.random() * Math.PI * 2,
-      stuckT: 0,
-      jumps: 0,
-      flips: 0,
-      orbitTime: 0
-    };
-  }
-
-  function updateBot(dt) {
-    if (!bot || !bot.alive || !localPlayer) return;
+  const _be = new T.Vector3(), _bd = new T.Vector3(), _bh = { n: new T.Vector3() };
+  function updateBot(bot, dt) {
+    if (!bot.alive || !localPlayer) return;
     bot.fireCooldown = Math.max(0, bot.fireCooldown - dt);
     bot.invuln = Math.max(0, bot.invuln - dt);
-    const bs = bot.botState || (bot.botState = newBotBrain());
-    const dx = localPlayer.pos.x - bot.pos.x;
-    const dz = localPlayer.pos.z - bot.pos.z;
-    const dist = Math.hypot(dx, dz) || 1;
-    const nx = dx / dist, nz = dz / dist; // Einheitsvektor Bot -> Spieler
-    // Wildes Umkreisen: Laufrichtung und Zielabstand wechseln ständig.
-    bs.flipIn -= dt;
-    if (bs.flipIn <= 0) {
-      bs.orbitDir = -bs.orbitDir;
-      bs.flipIn = 0.45 + Math.random() * 0.9;
-      bs.flips++;
-    }
-    bs.radiusIn -= dt;
-    if (bs.radiusIn <= 0) {
-      bs.orbitRadius = 4.0 + Math.random() * 2.8;
-      bs.radiusIn = 0.8 + Math.random() * 1.5;
-    }
-    const tx = -nz * bs.orbitDir, tz = nx * bs.orbitDir; // Tangente um den Spieler
-    // Radial: weit draußen zügig hinlaufen, zu nah zurück, im Ring sanft korrigieren.
-    const gap = dist - bs.orbitRadius;
-    const radial = gap > 0 ? Math.min(1, gap / 3.5) : Math.max(-1, gap / 2.2);
-    // Tangential: im Ring voll um den Gegner herum, beim Anlaufen nur leicht bogenförmig.
-    const orbitK = Math.min(1, Math.max(0.15, 1 - Math.max(0, dist - bs.orbitRadius - 2.5) / 8));
-    // Zickzack-Schub (wild), wechselt weich mit der Zeit.
-    const zig = Math.sin(elapsed * 7.3 + bs.zigSeed) * 0.35;
-    let wishX = nx * radial + tx * (orbitK + zig);
-    let wishZ = nz * radial + tz * (orbitK + zig);
-    const wl = Math.hypot(wishX, wishZ) || 1;
-    wishX /= wl; wishZ /= wl;
-    const inRing = Math.abs(gap) < 1.5;
-    if (inRing) bs.orbitTime += dt;
-    const speed = (gap > 4 ? 8.4 : 11.4) * bot.speed; // im Ring flotter als beim Anlaufen
+    const bs = bot.botState;
+    bs.tgtIn -= dt; if (bs.tgtIn <= 0 || !bs.tgt || !isFoe(bot, bs.tgt)) { const n = pickTarget(bot, bs); bs.tgtIn = 0.8 + Math.random() * 0.5; if (n !== bs.tgt) { bs.tgt = n; bs.seen = Math.min(bs.seen, 0.35); bs.losIn = 0; } }
+    const goal = ctf.state.active ? botGoal(bot, bs, dt) : null, tgt = bs.tgt, tp = tgt ? tgt.pos : goal ? goal : bot.pos;
+    const dx = tp.x - bot.pos.x, dz = tp.z - bot.pos.z, dist = Math.hypot(dx, dz) || 1;
+    let nx = dx / dist, nz = dz / dist;
+    // Freie Sicht (5× je Sekunde, versetzt)
+    bs.losIn -= dt; if (bs.losIn <= 0) { bs.losIn = 0.2; bs.los = !!tgt && clearSight(bot, tgt); }
+    if (bs.los) { bs.seen += dt; bs.err = Math.max(0.018, bs.err - dt * 0.028); } else { bs.seen = Math.max(0, bs.seen - dt * 0.5); bs.err = Math.min(0.1, bs.err + dt * 0.05); }
+    bs.flipIn -= dt; if (bs.flipIn <= 0) { bs.side = Math.random() < 0.25 ? 0 : (Math.random() < 0.5 ? 1 : -1); bs.flipIn = 0.7 + Math.random() * 1.7; }
+    bs.distIn -= dt; if (bs.distIn <= 0) { bs.dist = bs.range[0] + Math.random() * (bs.range[1] - bs.range[0]); bs.distIn = 2 + Math.random() * 3; }
+    // Laufrichtung: ohne Sicht zum Spieler hin, mit Sicht auf Wunschabstand und seitlich
+    const gap = dist - bs.dist;
+    let fwd = !bs.los ? 1 : Math.max(-0.8, Math.min(1, gap / 3)), side = bs.los && gap < 6 ? bs.side : 0;
+    // Weg: zum Auftrag (CTF), sonst ohne Sicht zum Gegner
+    const gd = goal ? Math.hypot(goal.x - bot.pos.x, goal.z - bot.pos.z) + Math.abs(goal.y - bot.pos.y) * 2 : 0, there = goal && gd < (goal.hold ? 3.5 : 0.8), fight = goal && bs.los && !goal.run && (bs.role === 'defend' ? dist < 26 : dist < 9);
+    const travel = goal ? !there && !fight : !bs.los;
+    bs.field.age += dt; if (travel && bs.field.age > 0.6) { bs.field.age = 0; nav.solve(bs.field, goal || tp); }
+    const way = travel ? nav.dir(bs.field, bot.pos) : null;
+    if (goal && travel) { fwd = 1; side = bs.los ? bs.side * 0.35 : 0; const l = Math.hypot(goal.x - bot.pos.x, goal.z - bot.pos.z) || 1; nx = (goal.x - bot.pos.x) / l; nz = (goal.z - bot.pos.z) / l; } else if (there && !bs.los) { fwd = 0; side = 0; }
+    if (way) { nx = way.x; nz = way.z; }
+    if (bs.avoidT > 0) { bs.avoidT -= dt; side = bs.avoidDir * 1.6; fwd = Math.min(fwd, 0.35); }
+    let wishX = nx * fwd - nz * side, wishZ = nz * fwd + nx * side;
+    for (let i = 0; i < bots.length; i++) { const b = bots[i]; if (b === bot || !b.alive) continue; const ax = bot.pos.x - b.pos.x, az = bot.pos.z - b.pos.z, ad = Math.hypot(ax, az); if (ad < 2.4 && ad > 0.01) { wishX += ax / ad * (2.4 - ad); wishZ += az / ad * (2.4 - ad); } }
+    if (tgt && dist < 1.6 && Math.abs(tgt.pos.y - bot.pos.y) < 1.8) { wishX -= dx / dist * (1.7 - dist) * 3; wishZ -= dz / dist * (1.7 - dist) * 3; } // nicht in den Gegner laufen
+    const wl = Math.hypot(wishX, wishZ); if (wl > 1) { wishX /= wl; wishZ /= wl; } else if (wl < 0.12) { wishX = wishZ = 0; }
+    const speed = (travel || gap > 6 ? 7.6 : 4.6) * bot.speed * (bs.wind > 0 ? 0.25 : 1);
     let moveDX = wishX * speed * dt, moveDZ = wishZ * speed * dt;
-    // Kartengrenze wie updateLocal (Kreis radial, Rechteck achsenweise).
-    const stepFromX = bot.pos.x, stepFromZ = bot.pos.z;
-    const wishXPos = stepFromX + moveDX, wishZPos = stepFromZ + moveDZ;
-    if (world.radius) {
-      const radialLim = Math.hypot(wishXPos, wishZPos);
-      if (radialLim > world.radius) {
-        const k = world.radius / radialLim;
-        moveDX = wishXPos * k - stepFromX; moveDZ = wishZPos * k - stepFromZ;
-      }
-    } else {
+    // Figuren durchdringen sich nicht: der Bot wird auf Mindestabstand geschoben (Wände bleiben wirksam)
+    const px = localPlayer.pos.x - bot.pos.x, pz = localPlayer.pos.z - bot.pos.z, pd = Math.hypot(px, pz) || 0.01;
+    if (pd < 1.1 && localPlayer.alive && Math.abs(localPlayer.pos.y - bot.pos.y) < 1.7) { const k = Math.min(1.1 - pd, 14 * dt) / pd; moveDX -= (px || 0.01) * k; moveDZ -= pz * k; }
+    const stepFromX = bot.pos.x, stepFromZ = bot.pos.z, wx = stepFromX + moveDX, wz = stepFromZ + moveDZ;
+    if (world.radius) { const rl = Math.hypot(wx, wz); if (rl > world.radius) { const k = world.radius / rl; moveDX = wx * k - stepFromX; moveDZ = wz * k - stepFromZ; } }
+    else {
       const b = world.bounds;
-      if (wishXPos < b.minX + 0.5) moveDX = b.minX + 0.5 - stepFromX;
-      else if (wishXPos > b.maxX - 0.5) moveDX = b.maxX - 0.5 - stepFromX;
-      if (wishZPos < b.minZ + 0.5) moveDZ = b.minZ + 0.5 - stepFromZ;
-      else if (wishZPos > b.maxZ - 0.5) moveDZ = b.maxZ - 0.5 - stepFromZ;
+      moveDX = Math.max(b.minX + 0.5, Math.min(b.maxX - 0.5, wx)) - stepFromX; moveDZ = Math.max(b.minZ + 0.5, Math.min(b.maxZ - 0.5, wz)) - stepFromZ;
     }
-    const playerRadius = baseAssets.playerRadius || 0.45;
     const wasGrounded = bot.onGround;
-    resolveMove(bot, solids, playerRadius, wasGrounded, moveDX, moveDZ, stepFromX, stepFromZ);
-    // Festgefahren (Solid im Weg): sofort Richtung wechseln und abspringen.
-    const moved = Math.hypot(bot.pos.x - stepFromX, bot.pos.z - stepFromZ);
-    const intended = Math.hypot(moveDX, moveDZ);
-    if (intended > 1e-4 && moved < intended * 0.25) {
-      bs.stuckT += dt;
-      if (bs.stuckT > 0.25) {
-        bs.orbitDir = -bs.orbitDir; bs.flipIn = 0.45 + Math.random() * 0.9;
-        bs.stuckT = 0; bs.jumpIn = 0; bs.radiusIn = 0;
-      }
-    } else bs.stuckT = 0;
-    // Sprung: im Ring hüpft der Bot immer wieder.
-    bs.jumpIn -= dt;
-    let wantJump = false;
-    if (bs.jumpIn <= 0) {
-      bs.jumpIn = 0.5 + Math.random() * 1.2;
-      if (wasGrounded && dist < bs.orbitRadius + 10) wantJump = true;
-    }
-    // Vertikal: Terrain + begehbare Flächen (Stufen/Kante/Landung) wie updateLocal.
+    const belt = beltUnder(bot); if (belt) { moveDX += belt.vx * dt; moveDZ += belt.vz * dt; }
+    resolveMove(bot, solids, baseAssets.playerRadius || 0.45, wasGrounded, moveDX, moveDZ, stepFromX, stepFromZ);
+    const moved = Math.hypot(bot.pos.x - stepFromX, bot.pos.z - stepFromZ), intended = Math.hypot(moveDX, moveDZ);
+    let wantJump = !!(way && way.up && bot.onGround); bs.jumpIn -= dt;
+    // Festgefahren: springen, dann seitlich ausweichen
+    if (intended > 1e-4 && moved < intended * 0.3) { bs.stuckT += dt; if (bs.stuckT > 0.18) { bs.stuckT = 0; if (bs.avoidT <= 0) bs.avoidDir = Math.random() < 0.5 ? 1 : -1; bs.avoidT = 0.6 + Math.random() * 1.1; wantJump = true; } } else bs.stuckT = 0;
+    if (bs.jumpIn <= 0) { bs.jumpIn = 2.5 + Math.random() * 5; if (bs.los && dist < 22) wantJump = true; }
     const oldFeet = bot.pos.y;
     if (wasGrounded && wantJump) {
-      const support = supportAt(bot.pos.x, bot.pos.z, oldFeet, STEP_UP);
-      if (support >= oldFeet - STEP_DOWN) bot.pos.y = support;
-      bot.vy = JUMP_SPEED;
-      bot.onGround = false;
-      if (window.NullspurJump) window.NullspurJump.reset(bot.jumpState);
-      bs.jumps++;
+      const support = supportAt(bot.pos.x, bot.pos.z, oldFeet, STEP_UP); if (support >= oldFeet - STEP_DOWN) bot.pos.y = support;
+      bot.vy = JUMP_SPEED; bot.onGround = false; if (window.NullspurJump) window.NullspurJump.reset(bot.jumpState);
     } else if (bot.onGround) {
-      const support = supportAt(bot.pos.x, bot.pos.z, oldFeet, STEP_UP);
-      if (support >= oldFeet - STEP_DOWN) bot.pos.y = support;
-      else { bot.onGround = false; bot.vy = 0; }
+      const support = supportAt(bot.pos.x, bot.pos.z, oldFeet, STEP_UP); if (support >= oldFeet - STEP_DOWN) bot.pos.y = support; else { bot.onGround = false; bot.vy = 0; }
     } else {
-      const sub = Math.max(1, Math.ceil(dt * 60 - 1e-6));
-      const h = dt / sub;
+      const sub = Math.max(1, Math.ceil(dt * 60 - 1e-6)), h = dt / sub;
       for (let k = 0; k < sub; k++) {
-        const prevY = bot.pos.y;
-        bot.vy -= GRAVITY * h;
-        bot.pos.y += bot.vy * h;
-        if (bot.vy <= 0) {
-          const landing = supportAt(bot.pos.x, bot.pos.z, prevY, LEDGE_TOL);
-          if (bot.pos.y <= landing) {
-            bot.pos.y = landing; bot.vy = 0; bot.onGround = true;
-            if (window.NullspurJump) window.NullspurJump.reset(bot.jumpState);
-            break;
-          }
-        }
+        const prevY = bot.pos.y; bot.vy -= GRAVITY * h; bot.pos.y += bot.vy * h;
+        if (bot.vy <= 0) { const landing = supportAt(bot.pos.x, bot.pos.z, prevY, LEDGE_TOL); if (bot.pos.y <= landing) { bot.pos.y = landing; bot.vy = 0; bot.onGround = true; if (window.NullspurJump) window.NullspurJump.reset(bot.jumpState); break; } }
       }
     }
-    // Blick zum Spieler; schießt mit etwas Streuung, wenn er in Reichweite ist.
-    bot.targetYaw = Math.atan2(dx, dz);
-    bot.yaw = bot.targetYaw;
-    bot.holder.position.copy(bot.pos);
-    bot.holder.rotation.y = bot.yaw;
-    if (bot.model && bot.model.update) {
-      try { bot.model.update(dt, elapsed, { ready: bot.fireCooldown > 0 ? 1 : 0.3, recoil: bot.fireCooldown * 2, walk: 0.95, gait: elapsed * 26, air: bot.onGround ? 0 : 1, crouch: 0, land: 0, dir: 1 }); } catch (_) { /* Animation ist optional. */ }
-    }
-    // Schießen: auf den Spieler (leicht vorgehalten in Laufrichtung), Streuung,
-    // nur in ~45 m Reichweite und solange der Spieler lebt.
-    if (bot.fireCooldown <= 0 && dist < 45 && localPlayer.alive) {
-      const shot = bot.shot;
-      bot.fireCooldown = shot.cd * 1.4; // etwas langsamer feuern als der Spieler
-      const shotSpeed = shot.speed || 48;
-      const lead = Math.min(0.5, dist / Math.max(1, shotSpeed));
-      let aimX = localPlayer.pos.x, aimZ = localPlayer.pos.z;
-      if (lastInput && (lastInput.x || lastInput.z)) {
-        const pSpeed = (lastInput.sprint ? 13.6 : 8.4) * localPlayer.speed;
-        aimX += lastInput.x * pSpeed * lead; aimZ += lastInput.z * pSpeed * lead;
-      }
-      const eye = bot.pos.clone(); eye.y += 1.35;
-      const vx = aimX - eye.x, vy = (localPlayer.pos.y + 1.0) - eye.y, vz = aimZ - eye.z;
-      const vh = Math.hypot(vx, vz) || 1;
-      const vlen = Math.hypot(vx, vy, vz) || 1;
-      const spread = 0.06; // leichte Streuung, damit nicht jeder Schuss trifft
-      const ang = (Math.random() - 0.5) * spread;
-      const c = Math.cos(ang), s = Math.sin(ang);
-      const direction = new T.Vector3(
-        (vx * c - vz * s) / vh,
-        vy / vlen,
-        (vx * s + vz * c) / vh
-      ).normalize();
-      const origin = eye.clone().addScaledVector(direction, 0.65);
-      if (window.GC && GC.FX) GC.FX.fire(shot, origin, direction);
-      // Bot-Schuss hörbar machen (entfernungsabhängig).
-      sfx(shotSound(shot), shotGain(origin, localPlayer.pos, 50, 0.22) * 0.95);
-      // Wie beim Spieler: Start am Auge, damit die Mündung nicht durch eine
-      // Wand reicht (Schuss quert dann auch die Wand zwischen Bot und Mündung).
-      projectiles.push({ ownerId: BOT_ID, pos: eye, from: eye.clone(), dir: direction, speed: shotSpeed, life: shot.life || 1, age: 0, damage: bot.damage });
-    }
+    // Blick: mit Sicht zum Gegner, sonst in Laufrichtung; weich gedreht
+    const face = bs.los || (tgt && bs.seen > 0.2) || !intended ? Math.atan2(dx, dz) : Math.atan2(wishX, wishZ);
+    bot.targetYaw = face; let dy = face - bot.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); bot.yaw += dy * Math.min(1, dt * 9);
+    bot.holder.position.copy(bot.pos); bot.holder.rotation.y = bot.yaw;
+    bs.walk += (Math.min(1, moved / Math.max(dt, 1e-3) / 9) - bs.walk) * Math.min(1, dt * 10);
+    poseFighter(bot, dt, { aimYaw: Math.atan2(dx, dz), aimPitch: -Math.atan2(tp.y + 1.1 - bot.pos.y - 1.35, dist), ready: bs.los ? 1 : 0.35, walk: bs.walk, dir: wishX * Math.sin(bot.yaw) + wishZ * Math.cos(bot.yaw) < -0.2 ? -1 : 1 });
+
+    // Schießen: Reaktionszeit, Salven, Zielfehler; Markscheidgewehr kündigt sich mit einem Lichtblitz an
+    const st = WCFG.statsOf(bot.weaponName), rail = !st.speed;
+    if (!tgt || !bs.los || bs.seen < 0.65 || dist > 60) { bs.wind = 0; return; }
+    if (bs.pauseIn > 0) {
+      bs.pauseIn -= dt; let busy = 0; for (let i = 0; i < bots.length; i++) if (tgt === localPlayer && bots[i] !== bot && bots[i].alive && bots[i].botState.tgt === tgt && bots[i].botState.pauseIn <= 0 && bots[i].botState.los) busy++;
+      if (bs.pauseIn <= 0 && busy >= BOT_SHOOTERS) bs.pauseIn = 0.15; // höchstens zwei feuern gleichzeitig auf den Spieler
+      if (bs.pauseIn <= 0) { bs.burst = rail || st.pellets > 1 ? 1 : 3 + Math.floor(Math.random() * 5); if (rail) bs.wind = 0.75; } return; }
+    muzzleOf(bot, _be);
+    if (bs.wind > 0) { bs.wind -= dt; if (Math.random() < dt * 30) combat.fx.spark(1, _be.x, _be.y, _be.z, 0, 0, 0, 0, 0x7cc8ff, 9 * (1.1 - bs.wind), 0.09, 0.35, 0); if (bs.wind > 0) return; }
+    if (bot.fireCooldown > 0) return;
+    if (st.pellets > 1 && dist > 16) return;
+    bot.fireCooldown = st.cd * (rail ? 1 : 1.15); if (--bs.burst <= 0) bs.pauseIn = rail ? 1.6 + Math.random() * 1.6 : st.pellets > 1 ? 0.5 + Math.random() * 0.8 : 0.55 + Math.random() * 1.0;
+    const lead = st.speed ? dist / st.speed : 0, tm = tgt.move || { vx: 0, vz: 0, v: 0 };
+    _bd.set(tp.x + tm.vx * lead - _be.x, tp.y + 1.1 - _be.y, tp.z + tm.vz * lead - _be.z).normalize();
+    bs.errA += 0.7 + Math.random(); const e = bs.err * (tm.v > 1 ? 1.5 : 0.8) * (rail ? 0.55 : 1);
+    _bd.x += Math.cos(bs.errA) * e * Math.random(); _bd.y += Math.sin(bs.errA) * e * 0.6 * Math.random(); _bd.z += Math.cos(bs.errA + 2) * e * Math.random(); _bd.normalize();
+    bot.kickAt = elapsed;
+    combat.fire({ weapon: bot.weaponName, owner: bot.id, team: bot.team || null, from: _be.clone(), eye: new T.Vector3(bot.pos.x, bot.pos.y + 1.45, bot.pos.z), dir: _bd.clone(), spread: st.spread * 0.7, mul: BOT_DAMAGE });
   }
 
   function snapshot() {
@@ -1712,71 +1687,88 @@
       alive: localPlayer.alive, score: score, kills: kills, deaths: deaths,
       charId: localPlayer.charId, weapon: localPlayer.weaponName
     };
-    // CTF: Team und Flaggen-Zustand mit dem State-Sync übertragen, damit andere
-    // Clients Träger/Flagge-am-Boden-Anzeige konsistent aufbauen können.
-    if (ctfState.active) {
-      snap.team = ctfState.team;
-      snap.ctf = ctfSnapshot();
-    }
+    if (ctf.state.active) { snap.team = ctf.state.team; snap.ctf = ctf.snapshot(); }
     return snap;
   }
 
-  // Kompakter CTF-Status für den State-Sync (nur aktive CTF-Karten).
-  function ctfSnapshot() {
-    const out = { points: {}, flags: {} };
-    for (const team in ctfState.flags) {
-      const f = ctfState.flags[team];
-      out.points[team] = ctfState.points[team] || 0;
-      out.flags[team] = { state: f.state, carrierId: f.carrierId, x: f.x, y: f.y, z: f.z };
-    }
-    return out;
+  const _mz = new T.Vector3();
+  // Mündung der aktiven Waffe in Weltkoordinaten; Ersatz: vor der Schulter
+  function muzzleOf(f, out) {
+    const w = f.model && f.model.weapon;
+    if (w && w.userData.muzzle) { w.userData.muzzle.updateWorldMatrix(true, false); out.setFromMatrixPosition(w.userData.muzzle.matrixWorld); if (out.distanceTo(f.pos) < 3.2) return out; }
+    return out.set(f.pos.x + Math.sin(f.yaw) * 0.7, f.pos.y + 1.4, f.pos.z + Math.cos(f.yaw) * 0.7);
   }
-
+  function playerAim(s) { const p = combat.rig.aimPoint(network.clientId, localPlayer.team); return LOCO.aimAt(localPlayer, p.x, p.y, p.z, s); }
   function fire() {
-    if (gameState !== 'playing' || !localPlayer || !localPlayer.alive || localPlayer.fireCooldown > 0) return;
-    if (reloading || mag <= 0) return; // Nachladen läuft oder Magazin leer
-    if (vehicle) return; // im Fahrzeug/Schiff wird nicht geschossen
-    const shot = localPlayer.shot;
-    localPlayer.fireCooldown = shot.cd;
-    // Schuss verbraucht eine Schuss im Magazin; leer => automatisch nachladen.
-    mag--;
-    ammo = mag;
-    if (mag <= 0) startReload();
-    updateWeapon();
-    const origin = localPlayer.pos.clone();
-    origin.y += 1.35;
-    const direction = new T.Vector3(
-      Math.sin(input.yaw) * Math.cos(input.pitch),
-      -Math.sin(input.pitch),
-      Math.cos(input.yaw) * Math.cos(input.pitch)
-    ).normalize();
-    origin.addScaledVector(direction, 0.65);
-    if (window.GC && GC.FX) GC.FX.fire(shot, origin, direction);
-    sfx(shotSound(shot), 1); // eigener Schuss: voller Klang (Waffe/Charakter)
-    const speed = shot.speed || 48;
-    // Projektil startet am Auge (nicht an der Mündung): Der erste Flugabschnitt
-    // Auge → vorwärts quert damit auch eine Wand zwischen Spieler und Mündung
-    // (dünne Wände < 0,65 m), sonst ginge der Schuss von innen durch die Wand.
-    const eye = localPlayer.pos.clone(); eye.y += 1.35;
-    projectiles.push({ ownerId: network.clientId, pos: eye, from: eye.clone(), dir: direction, speed: speed, life: shot.life || 1, age: 0, damage: localPlayer.damage });
+    if (gameState !== 'playing' || !localPlayer || !localPlayer.alive || vehicle || climb) return;
+    if (!combat.load.canFire()) { if (combat.load.mag <= 0) combat.playerFire({}); return; }
+    // Figur sofort in Schussrichtung drehen, damit Mündung und Spur zusammenpassen
+    localPlayer.aimHold = 1.1; localPlayer.yaw = input.yaw; localPlayer.holder.rotation.y = input.yaw;
+    const eye = new T.Vector3(localPlayer.pos.x, localPlayer.pos.y + 1.45, localPlayer.pos.z);
+    if (localPlayer.ready < 0.95) { localPlayer.ready = 1; poseFighter(localPlayer, 0, playerAim({ ready: 1, snap: true })); } // aus dem Lauf: sofort in den Anschlag
+    const res = combat.playerFire({ owner: network.clientId, team: localPlayer.team, muzzle: muzzleOf(localPlayer, _mz).clone(), eye: eye, moving: !!(lastInput.x || lastInput.z), air: !localPlayer.onGround });
+    if (!res) return;
+    localPlayer.invuln = 0; localPlayer.kickAt = elapsed;
     lobby.sendEvent({
       kind: 'shot', charId: localPlayer.charId, weapon: localPlayer.weaponName,
-      origin: { x: origin.x, y: origin.y, z: origin.z }, dir: { x: direction.x, y: direction.y, z: direction.z }
+      origin: { x: res.origin.x, y: res.origin.y, z: res.origin.z }, dir: { x: res.dir.x, y: res.dir.y, z: res.dir.z }
     });
+  }
+
+  // Treffer aus js/combat.js. Der Schütze entscheidet: eigene Treffer werden je Bild
+  // und Ziel gesammelt gemeldet (Schrot = eine Nachricht statt zehn).
+  const hitQueue = new Map();
+  function onCombatHit(ownerId, g, damage, info) {
+    const target = g.ref;
+    if (botById(ownerId)) { if (target.isLocal) target.takeDamage(damage, ownerId); else if (botById(target.id)) botTakeDamage(target, damage * BOT_VS_BOT, ownerId); return; }
+    if (ownerId !== network.clientId || target.isLocal) return;
+    const could = target.invuln <= 0;
+    if (botById(target.id)) botTakeDamage(target, damage, network.clientId);
+    else { hitQueue.set(target.id, (hitQueue.get(target.id) || 0) + damage); target.takeDamage(damage, ownerId); }
+    combat.confirm(g, could ? damage : 0, info, !target.alive);
+  }
+  function flushHits() {
+    if (!hitQueue.size) return;
+    hitQueue.forEach(function (d, id) { lobby.sendEvent({ kind: 'hit', targetId: id, attackerId: network.clientId, damage: Math.round(d) }); });
+    hitQueue.clear();
+  }
+  const targetList = [];
+  function combatTargets() {
+    targetList.length = 0;
+    const put = function (f) { if (f && f.alive) targetList.push(f.tg || (f.tg = { id: f.id, pos: f.pos, ref: f, get team() { return f.team || undefined; }, get alive() { return f.alive; } })); };
+    put(localPlayer); remotePlayers.forEach(put); bots.forEach(put);
+    return targetList;
+  }
+
+  // Körperhaltung einer Figur inkl. Rückstoß, Pumpen und Nachladen der Waffe
+  const LOCO = window.NULLSPUR_LOCO;
+  function poseFighter(f, dt, s) {
+    const since = elapsed - (f.kickAt === undefined ? -9 : f.kickAt), st = WCFG.statsOf(f.weaponName), heavy = st.cd > 0.5;
+    const rec = heavy ? Math.exp(-since * 7) * 1.5 : Math.exp(-since * 22) * 0.55, w = f.model && f.model.weapon;
+    f.ready = f.ready === undefined ? 0.3 : f.ready + (s.ready - f.ready) * Math.min(1, dt * 14);
+    const ride = beltUnder(f); f.carryX = ride ? ride.vx : 0; f.carryZ = ride ? ride.vz : 0;
+    const move = LOCO.step(f, dt, f.onGround === false || s.still);
+    if (s.aimYaw !== undefined) { f.aimYaw = s.aimYaw; f.aimPitch = s.aimPitch; }
+    // Lauf: im Anschlag genau aufs Ziel, sonst locker in Blickrichtung
+    const aw = f.aimYaw === undefined ? 0 : Math.max(0, Math.min(1, (f.ready - 0.45) / 0.4)); let ay = (f.aimYaw || 0) - f.yaw; ay = Math.atan2(Math.sin(ay), Math.cos(ay));
+    const aim = LOCO.aim(T, f, f.yaw + ay * aw, (f.aimPitch || 0) * aw);
+    if (w && w.userData.anim) w.userData.anim(Math.exp(-since * 26), s.reload || 0, since);
+    if (f.model && f.model.update) { try { f.model.update(dt, elapsed, { ready: f.ready, recoil: rec, walk: 0, move: move, aim: aim, snap: s.snap, gait: f.gait, air: f.onGround === false ? 1 : 0, crouch: s.crouch || 0, land: 0, dir: s.dir || 1 }); } catch (_) { /* Animation ist optional. */ } }
   }
 
   function showRemoteShot(event) {
     if (event.senderId === network.clientId || !event.origin || !event.dir) return;
-    const def = window.GC.chars[event.charId] || window.GC.chars.vanta;
-    const remoteWeapon = event.weapon && WEAPON_SHOTS[event.weapon] ? event.weapon : null;
-    const shot = remoteWeapon ? WEAPON_SHOTS[remoteWeapon] : def.shot;
+    const weapon = event.weapon && WEAPON_SHOTS[event.weapon] ? event.weapon : WCFG.order[0], st = WCFG.statsOf(weapon);
     const origin = new T.Vector3(event.origin.x, event.origin.y, event.origin.z);
     const direction = new T.Vector3(event.dir.x, event.dir.y, event.dir.z).normalize();
-    if (window.GC && GC.FX) GC.FX.fire(shot, origin, direction);
-    // Schuss des Mitspielers hörbar machen (mit Abstand leiser).
-    sfx(shotSound(shot), shotGain(origin, localPlayer && localPlayer.pos, 60, 0.15) * 0.85);
-    const speed = shot.speed || 48;
-    remoteShots.push({ pos: origin, from: origin.clone(), dir: direction, speed: speed, life: shot.life || 1, age: 0, damage: CLASS_STATS[event.charId] ? CLASS_STATS[event.charId].damage : 18, ownerId: event.senderId });
+    const remote = remotePlayers.get(event.senderId);
+    if (remote) { remote.kickAt = elapsed; remote.aimYaw = Math.atan2(direction.x, direction.z); remote.aimPitch = -Math.asin(direction.y); if (remote.weaponName !== weapon) setFighterWeapon(remote, weapon); }
+    // Nur Darstellung: Der Schaden kommt über das 'hit'-Event des Schützen.
+    combat.fire({ weapon: weapon, owner: event.senderId, from: origin, dir: direction, spread: st.pellets > 1 ? st.spreadAim : 0, real: false });
+  }
+  function setFighterWeapon(f, name) {
+    f.weaponName = name;
+    if (window.NULLSPUR_WEAPON_MODELS && window.NULLSPUR_WEAPON_MODELS.apply(T, f.model, name) && GFX) GFX.patchTree(f.holder, true);
   }
 
   // --- Schuss-Kollision: die Solids der Karte als Schusshindernisse -----------
@@ -1791,7 +1783,7 @@
   const SHOT_BOX = 0, SHOT_CYL = 1, SHOT_RAMP = 2, SHOT_DOME = 3, SHOT_MESH = 4, SHOT_RAIL = 5, SHOT_OTHER = 6;
   let shotSolidCache = { src: null, list: [] };
   function shotSolidList() {
-    if (shotSolidCache.src === solids && shotSolidCache.list.length === solids.length) return shotSolidCache.list;
+    if (shotSolidCache.src === solids && shotSolidCache.rev === world.rev && shotSolidCache.list.length === solids.length) return shotSolidCache.list;
     const list = [];
     for (let i = 0; i < solids.length; i++) {
       const s = solids[i];
@@ -1807,159 +1799,67 @@
       if (s.far != null && s.far > bound) bound = s.far;
       list.push({ s: s, t: t, bound: bound });
     }
-    shotSolidCache = { src: solids, list: list };
+    shotSolidCache = { src: solids, rev: world.rev, list: list };
     return list;
   }
 
-  // Prüft ein Flugsegment an höchstens 0,5 m langen Abschnitten. So werden
-  // auch bei langsamen Frames Gelände und Figuren nicht übersprungen. Schüsse
-  // stoppen an allen festen Assets der Karte (Wände, Deckungen, Gebäude, Felsen,
-  // Kuppeln, Rampen, Geländer): ein grober Distanzfilter (Bounding-Radius)
-  // überspringt ferne Solids, bevor die Detailprüfung läuft. Sprung über eine
-  // tiefe Deckung (y über top) fliegt weiter; Schüsse unter der Unterkante
-  // (s.bottom, Brückendeck) gehen hindurch.
-  function segmentHitsWorld(from, to) {
-    const distance = from.distanceTo(to);
-    const steps = Math.max(1, Math.ceil(distance / 0.5));
-    const list = shotSolidList();
-    const meshTopAt = window.MoonTerrain && window.MoonTerrain.meshTopAt;
-    for (let step = 1; step <= steps; step++) {
-      const t = step / steps;
-      const x = from.x + (to.x - from.x) * t;
-      const y = from.y + (to.y - from.y) * t;
-      const z = from.z + (to.z - from.z) * t;
-      // Kartengrenze (Kreis oder Rechteck) und Geländehöhe.
-      if (!inBounds(x, z) || y < world.heightAt(x, z) - 0.2) return true;
-      for (let i = 0; i < list.length; i++) {
-        const e = list[i];
-        const s = e.s;
-        if (s.enabled === false) continue; // Laser-Fenster: Barriere gerade offen
-        const dx = x - s.x, dz = z - s.z;
-        const d2 = dx * dx + dz * dz;
-        const bnd = e.bound + 0.35; // Kanten-Toleranz (+0.1) plus Schritt-Spiel
-        if (d2 > bnd * bnd) continue; // grober Filter: Solid zu weit weg
-        switch (e.t) {
-          case SHOT_CYL: {
-            if (d2 < s.r * s.r && y < (s.top == null ? 1 : s.top) + 0.1) return true;
-            break;
-          }
-          case SHOT_BOX: {
-            const c = Math.cos(s.yaw || 0), sn = Math.sin(s.yaw || 0);
-            const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
-            if (Math.abs(lx) <= s.hx && Math.abs(lz) <= s.hz) {
-              // Schüsse unter der Unterkante (Brückendeck) fliegen hindurch.
-              if (s.bottom != null && y < s.bottom + 0.1) break;
-              if (y < (s.top == null ? Infinity : s.top) + 0.1) return true;
-            }
-            break;
-          }
-          case SHOT_RAMP: {
-            const c = Math.cos(s.yaw || 0), sn = Math.sin(s.yaw || 0);
-            const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
-            if (Math.abs(lx) <= s.hx && Math.abs(lz) <= s.hz) {
-              if (s.bottom != null && y < s.bottom + 0.1) break;
-              const top = s.y0 + (s.slopeX || 0) * lx + (s.slopeZ || 0) * lz;
-              if (y < top + 0.1) return true;
-            }
-            break;
-          }
-          case SHOT_DOME: {
-            if (d2 < s.r * s.r) {
-              const surf = s.yc + Math.sqrt(Math.max(0, s.r * s.r - d2));
-              if (y < surf + 0.1) return true; // Kuppel schließt den Schuss
-            }
-            break;
-          }
-          case SHOT_MESH: {
-            // Felsen (Mondlandschaft): echte Facetten-Oberfläche wenn verfügbar,
-            // sonst Zylinder-Näherung mit blockR/radius.
-            const rr = s.radius != null ? s.radius : (s.blockR || 0);
-            const top = meshTopAt ? meshTopAt(s, x, z) : s.top;
-            if (d2 < rr * rr && y < (top == null ? Infinity : top) + 0.1) return true;
-            break;
-          }
-          case SHOT_RAIL: {
-            if (d2 < s.r * s.r && y >= s.yMin && y <= s.yMax) return true;
-            break;
-          }
-          default: {
-            // Unbekanntes/fehlendes shape: nach Feldern raten.
-            if (s.hx != null) {
-              const c = Math.cos(s.yaw || 0), sn = Math.sin(s.yaw || 0);
-              const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
-              if (Math.abs(lx) <= s.hx && Math.abs(lz) <= (s.hz || 0)) {
-                if (y < (s.top == null ? Infinity : s.top) + 0.1) return true;
-              }
-            } else if (s.r != null) {
-              if (y < (s.top == null ? Infinity : s.top) + 0.1) return true;
-            } else if (e.bound > 0 && y < (s.top == null ? Infinity : s.top) + 0.1) {
-              return true;
-            }
-          }
-        }
-      }
+  // Liegt ein Punkt in einem Solid? Unter der Unterkante (s.bottom, Brückendeck) bleibt frei.
+  function insideSolid(e, x, y, z) {
+    const s = e.s, dx = x - s.x, dz = z - s.z, d2 = dx * dx + dz * dz;
+    if (d2 > e.bound * e.bound) return false;
+    if (e.t === SHOT_CYL) return d2 < s.r * s.r && y < (s.top == null ? 1 : s.top) && !(s.bottom != null && y < s.bottom);
+    if (e.t === SHOT_DOME) return d2 < s.r * s.r && y < s.yc + Math.sqrt(Math.max(0, s.r * s.r - d2));
+    if (e.t === SHOT_RAIL) return d2 < s.r * s.r && y >= s.yMin && y <= s.yMax;
+    if (e.t === SHOT_MESH) { const rr = s.radius != null ? s.radius : (s.blockR || 0); if (d2 >= rr * rr) return false; const top = window.MoonTerrain && window.MoonTerrain.meshTopAt ? window.MoonTerrain.meshTopAt(s, x, z) : s.top; return top != null && y < top; } // neben der Felsform ist frei, nicht unendlich hoch
+    if (s.hx != null) {
+      const c = Math.cos(s.yaw || 0), n = Math.sin(s.yaw || 0), lx = dx * c - dz * n, lz = dx * n + dz * c;
+      if (Math.abs(lx) > s.hx || Math.abs(lz) > (s.hz || 0) || (s.bottom != null && y < s.bottom)) return false;
+      return y < (e.t === SHOT_RAMP ? s.y0 + (s.slopeX || 0) * lx + (s.slopeZ || 0) * lz : s.top == null ? Infinity : s.top);
     }
-    return false;
+    return y < (s.top == null ? Infinity : s.top);
+  }
+  function solidNormal(e, x, y, z, n) {
+    const s = e.s, dx = x - s.x, dz = z - s.z, r = Math.hypot(dx, dz) || 1;
+    if (e.t === SHOT_DOME) return n.set(dx, y - s.yc, dz).normalize();
+    if (e.t === SHOT_MESH && window.MoonTerrain && window.MoonTerrain.meshTopAt) { const f = window.MoonTerrain.meshTopAt, h = f(s, x, z), a = f(s, x + 0.1, z), b = f(s, x, z + 0.1); if (h != null && a != null && b != null && Math.abs(h - y) < 0.3) return n.set((h - a) * 10, 1, (h - b) * 10).normalize(); return n.set(dx / r, 0.3, dz / r).normalize(); }
+    if (s.hx != null && e.t !== SHOT_CYL) {
+      const c = Math.cos(s.yaw || 0), k = Math.sin(s.yaw || 0), lx = dx * c - dz * k, lz = dx * k + dz * c, px = s.hx - Math.abs(lx), pz = (s.hz || 0) - Math.abs(lz);
+      let a = 0, b = 0, up = 0; const top = e.t === SHOT_RAMP ? s.y0 + (s.slopeX || 0) * lx + (s.slopeZ || 0) * lz : s.top == null ? 1e9 : s.top;
+      if (Math.min(top - y, 1e9) < Math.min(px, pz)) { up = 1; if (e.t === SHOT_RAMP) { a = -(s.slopeX || 0); b = -(s.slopeZ || 0); } } else if (s.bottom != null && y - s.bottom < Math.min(px, pz)) up = -1; else if (px < pz) a = Math.sign(lx); else b = Math.sign(lz);
+      return n.set(a * c + b * k, up, -a * k + b * c).normalize();
+    }
+    if (s.top != null && s.top - y < s.r - r) return n.set(0, 1, 0);
+    return n.set(dx / r, 0, dz / r);
   }
 
-  function updateProjectiles(dt) {
-    const all = projectiles.concat(remoteShots);
-    for (let i = all.length - 1; i >= 0; i--) {
-      const shot = all[i];
-      shot.age += dt;
-      const next = shot.pos.clone().addScaledVector(shot.dir, shot.speed * dt);
-      let remove = shot.age >= shot.life || segmentHitsWorld(shot.pos, next);
-      const targets = [];
-      if (localPlayer && localPlayer.alive) targets.push(localPlayer);
-      remotePlayers.forEach(function (remote) { if (remote.alive) targets.push(remote); });
-      if (bot && bot.alive) targets.push(bot);
-      if (!remove) {
-        for (const target of targets) {
-          if (target.id === shot.ownerId) continue;
-          const center = target.pos.clone(); center.y += 1;
-          const segment = next.clone().sub(shot.pos);
-          const lengthSq = segment.lengthSq();
-          const t = lengthSq ? Math.max(0, Math.min(1, center.clone().sub(shot.pos).dot(segment) / lengthSq)) : 0;
-          const closest = shot.pos.clone().addScaledVector(segment, t);
-          if (closest.distanceTo(center) < 0.75) {
-            // Treffer zählt nur, wenn zwischen Schussstart und Ziel kein Solid
-            // liegt (Linie der Sicht): sonst würde durch Wand/Deckung getroffen,
-            // obwohl der Projektil-Abschnitt nur knapp daran vorbeikam.
-            const losFrom = shot.from || shot.pos;
-            if (segmentHitsWorld(losFrom, center)) { remove = true; break; }
-            remove = true;
-            if (shot.ownerId === BOT_ID) {
-              // Bot-Treffer: Der lokale Spieler nimmt Schaden (Bot ist kein Client,
-              // also kein Broker-'hit'-Event); andere Ziele trifft der Bot nicht lokal.
-              if (target.isLocal) target.takeDamage(shot.damage, BOT_ID);
-            } else if (shot.ownerId === network.clientId) {
-              if (target === bot) {
-                // Spieler-Schuss trifft den Bot: Schaden direkt an den Bot.
-                botTakeDamage(shot.damage, localPlayer ? localPlayer.id : network.clientId);
-                showHitmarker(true);
-                sfx('hit', 0.9);
-              } else if (!target.isLocal) {
-                // Schütze ist autoritativ: Treffer einmal melden und lokal vormerken.
-                lobby.sendEvent({ kind: 'hit', targetId: target.id, attackerId: network.clientId, damage: shot.damage });
-                target.takeDamage(shot.damage, shot.ownerId);
-                showHitmarker(true);
-                sfx('hit', 0.9);
-              }
-            }
-            // Fremde Schüsse richten beim Getroffenen keinen lokalen Schaden an;
-            // der Schaden kommt genau einmal über das 'hit'-Event des Schützen an.
-            break;
-          }
-        }
-      }
-      if (remove) {
-        const index = projectiles.indexOf(shot);
-        if (index >= 0) projectiles.splice(index, 1);
-        const remoteIndex = remoteShots.indexOf(shot);
-        if (remoteIndex >= 0) remoteShots.splice(remoteIndex, 1);
-      } else shot.pos.copy(next);
+  // Strahl gegen Gelände, Solids und Kartengrenze. Liefert die Entfernung bis zum ersten
+  // Hindernis (Infinity = frei) und in out die Normale. Grob in Schritten, dann halbiert.
+  const nearSolids = [];
+  function worldTrace(x, y, z, dx, dy, dz, max, out) {
+    const list = shotSolidList(), hl = Math.hypot(dx, dz); nearSolids.length = 0;
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i], s = e.s; if (s.enabled === false) continue;
+      const cx = s.x - x, cz = s.z - z; let q = hl > 1e-5 ? (cx * dx + cz * dz) / hl : 0; q = q < 0 ? 0 : q > max * hl ? max * hl : q;
+      const ex = cx - (hl > 1e-5 ? dx / hl * q : 0), ez = cz - (hl > 1e-5 ? dz / hl * q : 0);
+      if (ex * ex + ez * ez <= e.bound * e.bound) nearSolids.push(e);
     }
+    const at = function (t) {
+      const px = x + dx * t, py = y + dy * t, pz = z + dz * t;
+      if (!inBounds(px, pz)) return -1; if (py < world.heightAt(px, pz)) return -2;
+      for (let i = 0; i < nearSolids.length; i++) if (insideSolid(nearSolids[i], px, py, pz)) return i + 1;
+      return 0;
+    };
+    let lo = 0, t = 0, hit = 0;
+    while (t < max) { t = Math.min(max, t + (t < 24 ? 0.2 : 0.4)); if (py0(y, dy, t) > 90) return Infinity; hit = at(t); if (hit) break; lo = t; }
+    if (!hit) return Infinity;
+    let hi = t; for (let k = 0; k < 7; k++) { const m = (lo + hi) / 2, h = at(m); if (h) { hi = m; hit = h; } else lo = m; }
+    if (out) {
+      out.solid = hit > 0 ? nearSolids[hit - 1].s : null; const px = x + dx * hi, py = y + dy * hi, pz = z + dz * hi; out.edge = hit === -1; out.ground = hit === -2;
+      if (hit === -1) out.n.set(-dx, 0, -dz).normalize(); else if (hit === -2) { const h = world.heightAt(px, pz); out.n.set((h - world.heightAt(px + 0.15, pz)) / 0.15, 1, (h - world.heightAt(px, pz + 0.15)) / 0.15).normalize(); } else solidNormal(nearSolids[hit - 1], px, py, pz, out.n);
+    }
+    return lo;
   }
+  function py0(y, dy, t) { return y + dy * t; }
 
   // --- Bewegung zu Fuß: begehbare Objekte, Stufen, Kanten, Doppelsprung, Leiter ---
   // Werte wie in der Arena (SPECONFIG.player): Sprung 7,2 m/s, Schwerkraft 22 m/s².
@@ -2035,6 +1935,15 @@
       if (top <= limit && top > best) best = top;
     }
     return best;
+  }
+
+  // Förderband unter den Füßen: Geschwindigkeit { vx, vz } oder null
+  function beltUnder(f) {
+    if (belts.length && f.onGround !== false) for (let i = 0; i < belts.length; i++) {
+      const s = belts[i], dx = f.pos.x - s.x, dz = f.pos.z - s.z; if (dx * dx + dz * dz > s.far * s.far) continue;
+      const y = surfaceAt(s, f.pos.x, f.pos.z); if (y != null && Math.abs(y - f.pos.y) < 0.15) return s.belt;
+    }
+    return null;
   }
 
   // --- Horizontale Kollision (Bewegungsauflösung) ------------------------------
@@ -2304,7 +2213,7 @@
     const ml = Math.hypot(moveDX, moveDZ);
     if (ml < 1e-3) return false;
     for (let i = 0; i < ladders.length; i++) {
-      const lad = ladders[i], g = lad.group;
+      const lad = ladders[i], g = lad.group; if (lad.off) continue;
       if (p.pos.y >= lad.deckTopY - 0.3) continue;                 // schon auf Plattformhöhe
       if (p.pos.y < g.position.y - 0.6) continue;
       const c = Math.cos(g.rotation.y || 0), s = Math.sin(g.rotation.y || 0);
@@ -2372,15 +2281,12 @@
     localPlayer.fireCooldown = Math.max(0, localPlayer.fireCooldown - dt);
     localPlayer.invuln = Math.max(0, localPlayer.invuln - dt);
     localPlayer.dodgeCooldown = Math.max(0, localPlayer.dodgeCooldown - dt);
-    // Automatisches Nachladen: nach Ablauf des Delays ist das Magazin wieder voll.
-    if (reloading) {
-      reloadT -= dt;
-      if (reloadT <= 0) {
-        reloading = false;
-        mag = magSize;
-        ammo = mag;
-        updateWeapon();
-      }
+    // Schild lädt nach 5 s ohne Treffer auf, danach heilt auch das Leben langsam.
+    if (localPlayer.alive) {
+      const calm = elapsed - (localPlayer.hurtAt === undefined ? -99 : localPlayer.hurtAt); let ch = false;
+      if (calm > 5 && localPlayer.shield < localPlayer.maxShield) { localPlayer.shield = Math.min(localPlayer.maxShield, localPlayer.shield + 14 * dt); ch = true; }
+      if (calm > 7 && localPlayer.health < localPlayer.maxHealth) { localPlayer.health = Math.min(localPlayer.maxHealth, localPlayer.health + 8 * dt); ch = true; }
+      if (ch) updateVitals();
     }
     if (!localPlayer.alive) return;
     let moveX = 0, moveZ = 0;
@@ -2434,6 +2340,7 @@
     // Lander, Rover, Radarturm, Marker, Kern). Sie blockieren nur, solange ihre
     // Oberkante über den Füßen liegt; oben kann gelaufen/gestanden werden.
     const playerRadius = baseAssets.playerRadius || 0.45;
+    const belt = beltUnder(localPlayer); if (belt) { moveDX += belt.vx * dt; moveDZ += belt.vz * dt; } // das Band nimmt mit
     resolveMove(localPlayer, solids, playerRadius, localPlayer.onGround, moveDX, moveDZ, stepFromX, stepFromZ);
     // Vertikal: Terrain + begehbare Objektoberflächen (Stufen, Kanten, Landung).
     const oldFeet = localPlayer.pos.y;
@@ -2467,15 +2374,18 @@
         }
       }
     }
-    if (length > 0 || localPlayer.dodgeTimer > 0) localPlayer.yaw = Math.atan2(worldX, worldZ);
-    else localPlayer.yaw = input.yaw;
+    // Beim Zielen und Schießen blickt die Figur zum Fadenkreuz, sonst in Laufrichtung; weich gedreht.
+    localPlayer.aimHold = Math.max(0, (localPlayer.aimHold || 0) - dt);
+    const facing = input.aiming || localPlayer.aimHold > 0 || !length, wantYaw = facing && localPlayer.dodgeTimer <= 0 ? input.yaw : Math.atan2(worldX, worldZ);
+    let turn = wantYaw - localPlayer.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); localPlayer.yaw += turn * Math.min(1, dt * (input.aiming || localPlayer.aimHold > 0 ? 26 : 13));
     localPlayer.holder.position.copy(localPlayer.pos);
     localPlayer.holder.rotation.y = localPlayer.yaw;
-    const walk = Math.min(1, Math.hypot(worldX, worldZ) * moveSpeed / 13.6); // Normierung an neues Sprint-Tempo (vorher 6.8)
-    if (localPlayer.model && localPlayer.model.update) {
-      try { localPlayer.model.update(dt, elapsed, { ready: localPlayer.fireCooldown > 0 ? 1 : 0.3, recoil: localPlayer.fireCooldown * 2, walk: walk, gait: elapsed * 24, air: localPlayer.onGround ? 0 : 1, crouch: localPlayer.dodgeTimer > 0 ? 0.5 : 0, land: 0, dir: 1 }); } catch (_) { /* Animation ist optional. */ }
-    }
-    lastInput = { x: worldX, z: worldZ, yaw: localPlayer.yaw, sprint: !!keys.shift };
+    const walk = Math.min(1, Math.hypot(worldX, worldZ) * moveSpeed / 11);
+    const L = combat.load, back = worldX * Math.sin(localPlayer.yaw) + worldZ * Math.cos(localPlayer.yaw) < -0.25;
+    poseFighter(localPlayer, dt, playerAim({ ready: input.aiming || localPlayer.aimHold > 0 ? 1 : 0.45, walk: length > 0 ? walk : 0, crouch: localPlayer.dodgeTimer > 0 ? 0.5 : 0, dir: back ? -1 : 1, reload: L.reloading ? 1 - L.reloadT / L.reloadMax : 0 }));
+    // Schritt klingt, wenn der Fuß aufsetzt
+    if (localPlayer.move.foot) combat.sound('step', keys.shift ? 0.4 : 0.26);
+    lastInput = { x: worldX, z: worldZ, yaw: localPlayer.yaw, sprint: !!keys.shift && length > 0, strafe: moveX };
   }
 
   // --- Mondbasis: Nähe-Erkennung, Ein-/Aussteigen, Rover-Physik (lokal, kein Sync) ---
@@ -2527,7 +2437,7 @@
   // Gelber Strahl aus dem Himmel (leicht schräg, von oben) auf einen zufälligen
   // Gegner: -100 Schaden über das bestehende takeDamage (Schild -> Leben -> Tod,
   // Killfeed/Punkte). Ohne Gegner: Strahl auf die Mitte der Karte, kein Schaden.
-  const LASER_DAMAGE = 100;
+  const LASER_DAMAGE = 200; // tötet auch einen Gegner mit vollem Schild
   const LASER_COOLDOWN = 60;    // s zwischen zwei Schüssen
   const LASER_BEAM_TIME = 0.62; // s sichtbarer Strahl
   const LASER_LIFE = 1.0;       // s bis der Effekt abgebaut wird
@@ -2539,6 +2449,40 @@
     last: null,     // letzter Schuss { hit, targetId, damaged, x, y, z, at } (Tests/Debug)
     geo: null
   };
+  // Superwaffe der Karte: Konsolen auf Türmen (world.supers) bzw. Leitertürme; die Art steht hier
+  const SUPER_LADDER = { wueste: 'artillery', meridian: 'artillery' };
+  const SUPER_NAME = { laser: 'Orbitallaser', artillery: 'Artillerie', lightning: 'Kettenblitz', rockets: 'Raketenschwarm' };
+  const superName = function (k) { return t('env.super.' + k, null, SUPER_NAME[k]); };
+  // Zerstörbare Umgebung (physics.js): Schüsse, Raketen und Artillerie beschädigen freistehende Objekte
+  const phys = (function () {
+    if (!window.ArenaPhysics || /[?&]physik=0/.test(location.search)) return null;
+    try {
+      return window.ArenaPhysics.create({
+        map: MAP_ID, scene: scene, world: world, camera: camera, gfx: GFX, gravity: MAP_ID === 'moonbase' ? 6 : 12, dust: GFX && GFX.theme ? GFX.theme.dust : undefined,
+        fx: combat.fx, sound: combat.sound, shake: function (a) { combat.rig.shake(a); }, explode: function (x, y, z, rad, dmg, name, live) { superfx.explode(x, y, z, rad, dmg, name, live); },
+        people: function () { const l = []; if (localPlayer) l.push(localPlayer); bots.forEach(function (b) { l.push(b); }); remotePlayers.forEach(function (g) { if (g.pos) l.push(g); }); return l; },
+        targets: function () { const l = laserEnemies(); if (localPlayer && localPlayer.alive) l.push(localPlayer); return l; },
+        damage: function (g, d, name) { hurtBy(g, d, name); }, itemBusy: function (id) { return !!vehicle && vehicle.item && vehicle.item.id === id; },
+        onBreak: function (d) { if (lobby.current) lobby.sendEvent({ kind: 'break', data: d }); },
+        onState: function (c, off) { const inC = function (x, z) { return x > c.b.x0 - 0.4 && x < c.b.x1 + 0.4 && z > c.b.z0 - 0.4 && z < c.b.z1 + 0.4; }; ladders.forEach(function (l) { if ((c.kind === 'tower' || c.kind === 'wall') && inC(l.group.position.x, l.group.position.z)) { l.off = off; if (off && climb) climb = null; } }); if (c.item) world.items.forEach(function (i) { if (i.id === c.item) i.off = off; }); if (c.kind !== 'wall') (world.supers || []).forEach(function (q) { if (inC(q.x, q.z)) { q.off = off; if (q.holo) q.holo.visible = !off; } }); }
+      });
+    } catch (e) { console.error('[ArenaPhysics]', e); return null; }
+  })();
+  let superAt = null; // { type, x, y, z } der Konsole in Reichweite
+  const superfx = window.ArenaSuper.create({
+    fx: combat.fx, sound: combat.sound, camera: camera, shake: function (a) { combat.rig.shake(a); }, light: function (p, c, w, l, d) { if (window.GC && GC.FX && GC.FX.light) GC.FX.light(p.x, p.y, p.z, c, w, l, d); },
+    ground: function (x, z, y) { const s = supportAt(x, z, y, 0.3); return s == null || !isFinite(s) ? world.heightAt(x, z) : s; }, targets: function () { return laserEnemies(); },
+    damage: function (g, d, name) { hurtBy(g, d, name); }, blast: function (x, y, z, r, d) { if (phys) phys.blast(x, y, z, r, d); }
+  });
+  function hurtBy(g, d, name) { if (!localPlayer) return; if (g === localPlayer) { localPlayer.takeDamage(d * 0.6, localPlayer.id); return; } combat.confirm(g, d, { shot: 'super' + Math.floor(elapsed * 2), head: false, shield: g.shield > 0 }, g.health + (g.shield || 0) <= d); if (botById(g.id)) botTakeDamage(g, d, localPlayer.id); else if (g.takeDamage(d, localPlayer.id)) lobby.sendEvent({ kind: 'hit', targetId: g.id, attackerId: localPlayer.id, damage: d, weapon: name }); }
+  function fireSuper() {
+    if (gameState !== 'playing' || !localPlayer || !localPlayer.alive || !superAt) return;
+    if (superAt.type === 'laser') { fireOrbitalLaser(); return; }
+    if (orbital.cooldown > 0) { toast(t('env.super.loading', { name: superName(superAt.type), seconds: Math.ceil(orbital.cooldown) }, '{name} lädt … {seconds} s')); return; }
+    const d = superfx.fire(superAt.type, superAt.x, superAt.y, superAt.z); orbital.cooldown = LASER_COOLDOWN; orbital.count++; toast(t('env.super.fired', { name: superName(superAt.type) }, '{name} ausgelöst'));
+    if (lobby.current) lobby.sendEvent({ kind: 'super', type: superAt.type, data: d });
+  }
+
   let onRadarDeck = false; // steht der lokale Spieler oben auf der Radarplattform?
 
   // --- Laser-Fenster (Glutwerk 04, Radarstation): E an der Station öffnet für
@@ -2603,10 +2547,11 @@
   // Gegner der Mondlandschaft: alle lebenden Mitspieler (Remote-Kämpfer), nie der
   // lokale Spieler selbst. Solo gibt es keine -> leere Liste -> Fallback Kartenmitte.
   function laserEnemies() {
-    const list = [];
+    const list = [], mate = function (g) { return localPlayer && localPlayer.team && g.team === localPlayer.team; };
+    bots.forEach(function (b) { if (b.alive && !mate(b)) list.push(b); });
     remotePlayers.forEach(function (r) {
       if (!r || !r.alive || !r.pos) return;
-      if (localPlayer && r.id === localPlayer.id) return;
+      if ((localPlayer && r.id === localPlayer.id) || mate(r)) return;
       list.push(r);
     });
     return list;
@@ -2754,9 +2699,9 @@
     if (window.GC && GC.Sound) { try { GC.Sound.play('laser'); } catch (e) { /* Audio ist optional */ } }
     if (target) {
       // Bestehendes Schadens-/Todes-System: Schild zuerst, dann Leben, Tod/Killfeed/Punkte.
-      try { damaged = !!target.takeDamage(LASER_DAMAGE, localPlayer.id); } catch (e) { damaged = false; }
+      try { if (botById(target.id)) { damaged = target.invuln <= 0; botTakeDamage(target, LASER_DAMAGE, localPlayer.id); } else damaged = !!target.takeDamage(LASER_DAMAGE, localPlayer.id); } catch (e) { damaged = false; }
       // Mitspieler-Client über denselben 'hit'-Weg informieren (dort läuft takeDamage).
-      if (damaged) lobby.sendEvent({ kind: 'hit', targetId: target.id, attackerId: localPlayer.id, damage: LASER_DAMAGE, weapon: 'Orbitallaser' });
+      if (damaged && !botById(target.id)) lobby.sendEvent({ kind: 'hit', targetId: target.id, attackerId: localPlayer.id, damage: LASER_DAMAGE, weapon: 'Orbitallaser' });
       if (damaged && target.alive === false) toast(t('env.orbital.disabled', { name: target.name || t('env.orbital.enemy', null, 'Gegner') }, 'Orbitallaser: ' + (target.name || 'Gegner') + ' ausgeschaltet'));
       else if (!damaged) toast(t('env.orbital.notVulnerable', null, 'Orbitallaser: Ziel war nicht verwundbar'));
     } else {
@@ -2820,32 +2765,35 @@
   }
 
   function updateProximity() {
-    onRadarDeck = false;
+    onRadarDeck = false; superAt = null;
     if (!localPlayer || !localPlayer.alive) { nearItem = null; setPrompt(''); return; }
     if (vehicle) { nearItem = null; setPrompt(t('env.prompt.exit', null, 'Aussteigen')); return; }
     // Oben auf der Radar-Plattform: E feuert den Orbitallaser (Hinweis anzeigen),
     // solange man dort steht – auch wenn dort kein Asset-EnterPoint in Reichweite ist.
     // Fernmaß hat eigene Hochgerüst-Leitern (zweite Etage) ohne Radarplattform;
     // dort bleibt der Orbitallaser-Hinweis aus (meridian-bezogen).
-    if (!isMeridian && !climb && localPlayer.onGround) {
+    if (!climb && localPlayer.onGround) {
       for (let i = 0; i < ladders.length; i++) {
-        const lad = ladders[i], g = lad.group;
+        const lad = ladders[i], g = lad.group; if (lad.off) continue;
         if (Math.abs(localPlayer.pos.y - lad.deckTopY) > 0.3) continue;
         const dx = localPlayer.pos.x - g.position.x, dz = localPlayer.pos.z - g.position.z;
         if (Math.hypot(dx, dz) > 1.45) continue;
-        onRadarDeck = true;
+        onRadarDeck = true; superAt = { type: SUPER_LADDER[MAP_ID] || 'laser', x: g.position.x, y: lad.deckTopY, z: g.position.z };
         break;
       }
+      if (!superAt && world.supers) superAt = world.supers.find(function (c) { return !c.off && Math.abs(localPlayer.pos.y - c.y) < 0.6 && Math.hypot(localPlayer.pos.x - c.x, localPlayer.pos.z - c.z) < 1.9; }) || null;
+      onRadarDeck = !!superAt;
     }
     // Hinweis mit Rest-Cooldown, solange der Laser lädt (60 s).
     if (onRadarDeck) {
       nearItem = null;
+      if (superAt.type !== 'laser') { const nm = superName(superAt.type); setPrompt(orbital.cooldown > 0 ? t('env.super.loading', { name: nm, seconds: Math.ceil(orbital.cooldown) }, '{name} lädt … {seconds} s') : t('env.super.fire', { name: nm }, '{name} auslösen')); return; }
       setPrompt(orbital.cooldown > 0 ? t('env.prompt.orbitalLoading', { seconds: Math.ceil(orbital.cooldown) }, 'Orbitallaser lädt … ' + Math.ceil(orbital.cooldown) + ' s') : t('env.prompt.orbitalFire', null, 'Orbitallaser abfeuern'));
       return;
     }
     let best = null, bestD = 3.0;
     for (let i = 0; i < world.items.length; i++) {
-      const item = world.items[i];
+      const item = world.items[i]; if (item.off) continue;
       if (item.enterPoints) {
         for (let j = 0; j < item.enterPoints.length; j++) {
           const d = localPlayer.pos.distanceTo(item.enterPoints[j]);
@@ -2878,364 +2826,8 @@
     else el.classList.remove('show');
   }
 
-  // =============================================================================
-  // CTF (Capture the Flag) — Logik für die CTF-Karten (Nachtprobe, Pulsader).
-  // Regeln:
-  //  - Jede Karte hat eine Flagge pro Team an der eigenen Basis (flags/ctf).
-  //  - Eigene Flagge aufnehmen: wer die gegnerische Flagge in Reichweite bringt.
-  //  - Wird der Träger abgeschossen, bleibt die Flagge am Treffpunkt liegen.
-  //  - Die eigene Flagge muss vom eigenen Team eingesammelt werden (nur das Team,
-  //    dem sie gehört) und steht danach automatisch wieder in der Basis.
-  //  - Punkt nur, wenn die eigene Flagge wieder in der Basis steht UND die
-  //    gegnerische Flagge an der eigenen Basis ist.
-  //  - Tod in CTF: 60 s Spectator (takeDamage setzt spectateUntil).
-  // Sync: Events über lobby.sendEvent({ kind:'ctf-…' }), Zustand im State-Sync.
-  // HUD: Toast + Prompt + Scoreboard-Zeile (Träger / Flagge unterwegs / liegt).
-  // =============================================================================
-
-  // CTF-Flaggenstatus für ein Team: Startzustand + Aufnahme-/Capture-Radius aus
-  // der Karte. ctfState wurde in buildWorld befüllt; hier nur Helfer.
-  function ctfFlag(team) { return ctfState.flags[team] || null; }
-
-  // Flagge eines Teams aufheben: an die Stelle (x,y,z) des Trägers/Treffers legen.
-  // state 'dropped' = liegt am Treffpunkt, aufnehmbar. Nur wenn sie getragen wurde.
-  function dropFlagFor(playerId) {
-    if (!ctfState.active) return;
-    for (const team in ctfState.flags) {
-      const f = ctfState.flags[team];
-      if (f.state !== 'carried' || f.carrierId !== playerId) continue;
-      const p = fighterById(playerId);
-      const x = p ? p.pos.x : f.x, y = p ? p.pos.y : f.y, z = p ? p.pos.z : f.z;
-      f.state = 'dropped';
-      f.carrierId = null;
-      f.x = x; f.y = y; f.z = z;
-      ctfState.last = { kind: 'drop', team: team, at: elapsed };
-      if (p && p.isLocal) toast(t('ctf.dropLocal', { name: nameOf(p), team: team }, nameOf(p) + ' lässt die ' + team + '-Flagge fallen.'));
-    }
-  }
-
-  // Fighter (lokal, Bot oder Remote) zu einer Id; null wenn unbekannt.
-  function fighterById(id) {
-    if (!id) return null;
-    if (localPlayer && localPlayer.id === id) return localPlayer;
-    if (id === BOT_ID && bot) return bot;
-    return remotePlayers.get(id) || null;
-  }
-
-  // Eigene Flagge eines Teams zurück in die Basis legen (state 'base').
-  function returnFlagToBase(team) {
-    const f = ctfFlag(team);
-    if (!f) return;
-    f.state = 'base';
-    f.carrierId = null;
-    f.x = f.baseX != null ? f.baseX : f.x;
-    f.y = f.baseY != null ? f.baseY : f.y;
-    f.z = f.baseZ != null ? f.baseZ : f.z;
-  }
-
-  // Basisposition eines Teams aus der Karte bestimmen (flags[i] liefert x/y/z
-  // der Basis-Flagge). buildWorld hat baseX/baseY/baseZ noch nicht gesetzt.
-  function ctfInitBasePositions() {
-    if (!ctfState.active || !world.flags) return;
-    for (let i = 0; i < world.flags.length; i++) {
-      const f = world.flags[i];
-      const st = ctfFlag(f.team);
-      if (!st) continue;
-      st.baseX = f.x; st.baseY = f.y; st.baseZ = f.z;
-      // Falls die Flagge schon bewegt wurde: zurück auf die Basis.
-      if (st.state === 'base') { st.x = f.x; st.y = f.y; st.z = f.z; }
-    }
-  }
-
-  // CTF-HUD-Text: eigene Flagge + gegnerische Flagge zusammenfassen (Träger,
-  // Flagge unterwegs, Flagge liegt). Für Toast/Prompt/Scoreboard.
-  function ctfHudText() {
-    if (!ctfState.active) return '';
-    const parts = [];
-    for (let i = 0; i < ctfTeams.length; i++) {
-      const team = ctfTeams[i];
-      const f = ctfFlag(team);
-      if (!f) continue;
-      const own = team === ctfState.team;
-      const label = own ? t('ctf.ownFlag', null, 'Deine') : t('ctf.enemyFlag', null, 'Gegner');
-      if (f.state === 'carried') {
-        const carrier = fighterById(f.carrierId);
-        const who = carrier ? nameOf(carrier) : (f.carrierId || '?');
-        parts.push(t('ctf.hud.carried', { label: label, who: who }, label + ' Flagge: von ' + who + ' getragen'));
-      } else if (f.state === 'dropped') {
-        parts.push(t('ctf.hud.dropped', { label: label }, label + ' Flagge: liegt am Treffpunkt'));
-      } else {
-        parts.push(t('ctf.hud.atBase', { label: label }, label + ' Flagge: in der Basis'));
-      }
-    }
-    return parts.join(' · ');
-  }
-
-  // Punkt für team: eigene Flagge muss zurück in der Basis sein, gegnerische an
-  // der eigenen Basis. Der Aufrufer (updateCtf Block 3 oder applyCtfEvent) prüft
-  // die Position der gegnerischen Flagge; hier wird nur der eigene Zustand und
-  // das Highscore-Zählen gesichert. Punkte hochzählen, HUD melden.
-  function ctfScoreFor(team) {
-    if (!ctfState.active) return false;
-    const own = ctfFlag(team);
-    if (!own) return false;
-    // Punkt nur, wenn die eigene Flagge wieder in der Basis steht (Sonstiges:
-    // gegnerische Flagge an eigener Basis — prüfen der Aufrufer).
-    if (own.state !== 'base') return false;
-    ctfState.points[team] = (ctfState.points[team] || 0) + 1;
-    ctfState.last = { kind: 'point', team: team, at: elapsed };
-    const scoreEl = $('score-text');
-    if (scoreEl) scoreEl.textContent = ctfState.points[team];
-    toast(t('ctf.point', { team: team, points: ctfState.points[team] }, 'Punkt für ' + team + '! (' + (ctfState.points[team]) + ')'));
-    return true;
-  }
-
-  // CTF: Fahne auf dem Rücken des Trägers. Bisher gab es nur HUD-Text; die
-  // aufgehobene Fahne war am Spielercharakter nicht zu sehen. Jeder Fighter
-  // bekommt bei Bedarf eine Fahnengruppe (Stange + Tuch in Teamfarbe mit
-  // Team-Symbol) an seinen holder hinter dem Rücken; sichtbar ist sie nur,
-  // solange er eine Flagge trägt (ctfState.flags[team].state === 'carried').
-  function makeCarriedFlag(team) {
-    let def = null;
-    if (world && world.flags) {
-      for (let i = 0; i < world.flags.length; i++) {
-        if (world.flags[i].team === team) { def = world.flags[i]; break; }
-      }
-    }
-    const farbe = new T.Color((def && def.color) || '#ffd27a');
-    const symbol = (def && def.symbol) || 'square';
-    const g = new T.Group();
-    g.name = 'CTF_Fahne_' + team;
-    const stangeMat = new T.MeshStandardMaterial({ color: 0xb08a4a, roughness: 0.45, metalness: 0.65 });
-    const stange = new T.Mesh(new T.CylinderGeometry(0.022, 0.026, 1.5, 8), stangeMat);
-    stange.name = 'Fahne_Stange';
-    stange.position.y = 0.75;
-    g.add(stange);
-    const knauf = new T.Mesh(new T.SphereGeometry(0.05, 10, 8), stangeMat);
-    knauf.name = 'Fahne_Knauf';
-    knauf.position.y = 1.52;
-    g.add(knauf);
-    // Tuch: weht links neben der Stange nach hinten, Schauseite zur Kamera
-    // (Third-Person-Kamera steht hinter dem Träger → −Z in holder-Koordinaten).
-    const tuchB = 0.66, tuchH = 0.42, tuchX = -tuchB / 2 - 0.01, tuchY = 1.20;
-    const tuchMat = new T.MeshStandardMaterial({
-      color: farbe, emissive: farbe, emissiveIntensity: 0.22,
-      roughness: 0.8, metalness: 0.0, side: T.DoubleSide
-    });
-    const tuch = new T.Mesh(new T.PlaneGeometry(tuchB, tuchH, 6, 1), tuchMat);
-    tuch.name = 'Fahne_Tuch';
-    tuch.position.set(tuchX, tuchY, -0.02);
-    tuch.rotation.y = Math.PI;
-    g.add(tuch);
-    const saumMat = new T.MeshStandardMaterial({ color: 0x1b1424, roughness: 0.8, metalness: 0.0, side: T.DoubleSide });
-    const saum = new T.Mesh(new T.PlaneGeometry(tuchB, 0.06), saumMat);
-    saum.name = 'Fahne_Saum';
-    saum.position.set(tuchX, tuchY - tuchH / 2 + 0.03, -0.03);
-    saum.rotation.y = Math.PI;
-    g.add(saum);
-    // Team-Symbol dunkel auf dem hellen Tuch (Kreis/Raute/Dreieck/Doppellinie).
-    const symbolMat = new T.MeshStandardMaterial({
-      color: 0x241326, roughness: 0.6, metalness: 0.0, side: T.DoubleSide
-    });
-    if (symbol === 'double-line') {
-      for (let i = 0; i < 2; i++) {
-        const strich = new T.Mesh(new T.PlaneGeometry(0.17, 0.045), symbolMat);
-        strich.name = 'Fahne_Symbol';
-        strich.position.set(tuchX, tuchY + (i === 0 ? 0.045 : -0.045), -0.035);
-        strich.rotation.y = Math.PI;
-        g.add(strich);
-      }
-    } else {
-      let geo;
-      if (symbol === 'circle') geo = new T.CircleGeometry(0.105, 24);
-      else if (symbol === 'diamond') geo = new T.PlaneGeometry(0.15, 0.15);
-      else if (symbol === 'triangle') geo = new T.CircleGeometry(0.115, 3);
-      else geo = new T.PlaneGeometry(0.13, 0.13);
-      const zeichen = new T.Mesh(geo, symbolMat);
-      zeichen.name = 'Fahne_Symbol';
-      zeichen.position.set(tuchX, tuchY, -0.035);
-      zeichen.rotation.set(0, Math.PI, symbol === 'diamond' ? Math.PI / 4 : 0);
-      g.add(zeichen);
-    }
-    // Sitz auf dem Rücken: leicht schräg, hinter dem Rückenmodul.
-    g.position.set(0.20, 0.52, -0.56);
-    g.rotation.set(0.10, 0, -0.24);
-    g.traverse(function (o) { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
-    g.visible = false;
-    return g;
-  }
-
-  // Team der Flagge, die dieser Fighter gerade trägt (lokal/Bot: ctfState,
-  // Remote: gespiegelter ctf-Zustand aus dem State-Sync), sonst null.
-  function ctfCarrierTeam(fighter) {
-    if (!ctfState.active || !fighter) return null;
-    if (fighter.isLocal || fighter.id === BOT_ID) {
-      for (const team in ctfState.flags) {
-        const f = ctfState.flags[team];
-        if (f.state === 'carried' && f.carrierId === fighter.id) return team;
-      }
-      return null;
-    }
-    const ctf = fighter.ctf;
-    if (ctf && ctf.flags) {
-      for (const team in ctf.flags) {
-        const f = ctf.flags[team];
-        if (f && f.state === 'carried' && f.carrierId === fighter.id) return team;
-      }
-    }
-    return null;
-  }
-
-  // Sichtbarkeit der Rückenfahne für alle Fighter an den CTF-Zustand anpassen.
-  function updateCtfCarryVisuals() {
-    if (!ctfState.active) return;
-    const fighters = [];
-    if (localPlayer) fighters.push(localPlayer);
-    if (bot) fighters.push(bot);
-    remotePlayers.forEach(function (r) { fighters.push(r); });
-    for (let i = 0; i < fighters.length; i++) {
-      const f = fighters[i];
-      if (!f || !f.holder) continue;
-      const team = ctfCarrierTeam(f);
-      if (f.carryTeam === team) continue;
-      if (f.carryGroup) f.carryGroup.visible = false;
-      if (team) {
-        if (!f.carryFlags) f.carryFlags = {};
-        if (!f.carryFlags[team]) {
-          const flag = makeCarriedFlag(team);
-          f.holder.add(flag);
-          f.carryFlags[team] = flag;
-        }
-        f.carryGroup = f.carryFlags[team];
-        f.carryGroup.visible = true;
-      } else {
-        f.carryGroup = null;
-      }
-      f.carryTeam = team;
-    }
-  }
-
-  // CTF-Update im Frame-Loop: Aufnehmen (Träger), Einsammeln der eigenen
-  // Flagge, Punkte-Check. Läuft nur bei aktiven CTF-Karten.
-  function updateCtf(dt) {
-    if (!ctfState.active || !localPlayer) return;
-    // Erst Basispositionen setzen (erster Frame nach dem Weltenbau).
-    ctfInitBasePositions();
-    // Spielzeit-Referenz für den Spectator-Countdown (erster Frame nach dem Bau).
-    if (ctfState.startedAt === 0) ctfState.startedAt = elapsed;
-    // 1) Aufnehmen: Wer eine Flagge berührt (Radius um sie), nimmt sie auf.
-    //    Aufnehmen ist immer erlaubt; der Punkt entsteht erst, wenn die eigene
-    //    Flagge wieder in der Basis ist. Getroffen wird auch die eigene Flagge,
-    //    wenn sie 'dropped' liegt — dann trägt der Spieler sie zurück zur Basis.
-    for (const team in ctfState.flags) {
-      const f = ctfState.flags[team];
-      if (f.state !== 'base' && f.state !== 'dropped') continue;
-      // Wer nimmt auf? Nur der lokale Spieler (Bot/Remote laufen über ihre Events).
-      const p = localPlayer;
-      if (!p || !p.alive) continue;
-      const dx = p.pos.x - f.x, dz = p.pos.z - f.z;
-      const capR = (world.ctf && world.ctf.captureRadius) || 2.2;
-      if (dx * dx + dz * dz <= capR * capR) {
-        f.state = 'carried';
-        f.carrierId = p.id;
-        ctfState.last = { kind: 'take', team: team, at: elapsed };
-        toast(t('ctf.takeLocal', { name: nameOf(p), team: team }, nameOf(p) + ' nimmt die ' + team + '-Flagge mit.'));
-        break; // pro Frame nur ein Take
-      }
-    }
-    // 2) Einsammeln: die eigene Flagge (Team des Trägers) muss vom eigenen Team
-    //    eingesammelt werden — der Träger trägt sie zurück zur eigenen Basis;
-    //    ist er in der Basis seiner Flagge (Base-Radius), steht sie wieder dort.
-    if (ctfState.team) {
-      const own = ctfFlag(ctfState.team);
-      if (own && own.state === 'carried' && own.carrierId === localPlayer.id) {
-        const b = world.ctf && world.ctf.captureRadius ? world.ctf.captureRadius : 2.2;
-        const dx = localPlayer.pos.x - own.baseX, dz = localPlayer.pos.z - own.baseZ;
-        if (dx * dx + dz * dz <= b * b) {
-          returnFlagToBase(ctfState.team);
-          ctfState.last = { kind: 'return', team: ctfState.team, at: elapsed };
-          toast(t('ctf.returnedLocal', null, 'Eigene Flagge ist wieder in der Basis.'));
-        }
-      }
-    }
-    // 3) Punkt: die gegnerische Flagge muss an die EIGENE Basis (eigene
-    //    Basisposition = Basis der eigenen Flagge) gebracht werden — nur wenn
-    //    die eigene Flagge wieder in der Basis steht zählt der Punkt. Der Punkt
-    //    wird geprüft, wenn die gegnerische Flagge an der eigenen Basis ist:
-    //    getragen vom lokalen Spieler ODER dort liegen geblieben (dropped).
-    //    Die eigene Flagge muss dafür 'base' sein — sonst kein Punkt.
-    if (ctfState.team) {
-      const foe = ctfTeams.find(function (t) { return t !== ctfState.team; });
-      const own = ctfFlag(ctfState.team);
-      const foeF = foe ? ctfFlag(foe) : null;
-      if (own && foeF && (foeF.state === 'carried' || foeF.state === 'dropped')) {
-        const b = world.ctf && world.ctf.captureRadius ? world.ctf.captureRadius : 2.2;
-        const dx = localPlayer.pos.x - own.baseX, dz = localPlayer.pos.z - own.baseZ;
-        // Punkt-Check nur, wenn der lokale Spieler die gegnerische Flagge trägt
-        // und an der eigenen Basis steht — oder die gegnerische Flagge dort liegt.
-        const carrierHere = foeF.state === 'carried' && foeF.carrierId === localPlayer.id && dx * dx + dz * dz <= b * b;
-        const droppedHere = foeF.state === 'dropped' && dx * dx + dz * dz <= b * b;
-        if (carrierHere || droppedHere) {
-          // Punkt nur, wenn die eigene Flagge wieder in der Basis steht ODER der
-          // lokale Spieler sie gerade aufnimmt (Träger steht an der eigenen Basis —
-          // die eigene Flagge liegt dort und wird vom Take-Loop gerade getragen).
-          const ownAtBase = own.state === 'base' || own.carrierId === localPlayer.id;
-          if (ownAtBase && ctfScoreFor(ctfState.team)) {
-            // Nach dem Punkt: gegnerische Flagge zurück in ihre Basis.
-            returnFlagToBase(foe);
-            // Eigene Flagge zurück in die Basis (nach dem Punkt wieder aufstellen).
-            returnFlagToBase(ctfState.team);
-            ctfState.last = { kind: 'point', team: ctfState.team, at: elapsed };
-          }
-        }
-      }
-    }
-    // HUD-Prompt: CTF-Status als Hinweis (Träger/Flagge unterwegs/Flagge liegt).
-    // Während der 60 s Spectator (lokaler Spieler tot) steht dort die Wartezeit.
-    if (ctfState.spectateUntil > 0 && elapsed < ctfState.spectateUntil && !localPlayer.alive) {
-      setPrompt(t('ctf.spectatorPrompt', { seconds: Math.max(0, Math.ceil(ctfState.spectateUntil - elapsed)) }, 'Spectator — Respawn in ' + Math.max(0, Math.ceil(ctfState.spectateUntil - elapsed)) + ' s'));
-    } else {
-      const txt = ctfHudText();
-      if (txt) setPrompt(txt);
-    }
-    // Fahne sichtbar auf dem Rücken des Trägers (alle Fighter).
-    updateCtfCarryVisuals();
-  }
-
-  // CTF-Event aus dem Netzwerk anwenden (lobby.on('event')). Nur CTF-Events.
-  function applyCtfEvent(event) {
-    if (!ctfState.active || !event || !event.kind) return;
-    if (event.kind === 'ctf-take') {
-      const f = ctfFlag(event.team);
-      if (f && (f.state === 'base' || f.state === 'dropped')) {
-        f.state = 'carried';
-        f.carrierId = event.playerId;
-        const who = fighterById(event.playerId);
-        toast(t('ctf.takeRemote', { name: who ? nameOf(who) : event.playerId, team: event.team }, (who ? nameOf(who) : event.playerId) + ' nimmt die ' + event.team + '-Flagge mit.'));
-      }
-    } else if (event.kind === 'ctf-drop') {
-      const f = ctfFlag(event.team);
-      if (f && f.state === 'carried' && f.carrierId === event.playerId) {
-        f.state = 'dropped';
-        f.carrierId = null;
-        f.x = event.x != null ? event.x : f.x;
-        f.y = event.y != null ? event.y : f.y;
-        f.z = event.z != null ? event.z : f.z;
-        toast(t('ctf.droppedRemote', { team: event.team }, 'Die ' + event.team + '-Flagge liegt am Treffpunkt.'));
-      }
-    } else if (event.kind === 'ctf-return') {
-      const f = ctfFlag(event.team);
-      if (f && f.state === 'carried' && f.carrierId === event.playerId) {
-        returnFlagToBase(event.team);
-        toast(t('ctf.returnedRemote', { team: event.team }, 'Die ' + event.team + '-Flagge ist wieder in der Basis.'));
-      }
-    } else if (event.kind === 'ctf-point') {
-      ctfState.points[event.team] = (ctfState.points[event.team] || 0) + 1;
-      const scoreEl = $('score-text');
-      if (scoreEl) scoreEl.textContent = ctfState.points[event.team];
-      toast(t('ctf.point', { team: event.team, points: ctfState.points[event.team] }, 'Punkt für ' + event.team + '! (' + ctfState.points[event.team] + ')'));
-    }
-  }
+  // Figur (eigene, Bot oder Mitspieler) zu einer Kennung; null wenn unbekannt.
+  function fighterById(id) { return !id ? null : localPlayer && localPlayer.id === id ? localPlayer : botById(id) || remotePlayers.get(id) || null; }
 
   function updateVehicle(dt) {
     const item = vehicle.item;
@@ -3326,50 +2918,19 @@
       remote.holder.position.copy(remote.pos);
       remote.holder.rotation.y = remote.yaw;
       if (remote.model && remote.model.update) {
-        try { remote.model.update(dt, elapsed, { ready: 0.3, recoil: 0, walk: remote.pos.distanceTo(remote.targetPos) > 0.03 ? 0.65 : 0, gait: elapsed * 24, air: 0, crouch: 0, land: 0, dir: 1 }); } catch (_) { /* optional */ }
+        poseFighter(remote, dt, { ready: elapsed - (remote.kickAt === undefined ? -9 : remote.kickAt) < 1.5 ? 1 : 0.4, walk: remote.pos.distanceTo(remote.targetPos) > 0.03 ? 0.65 : 0 });
       }
     });
   }
 
-  function updateCamera() {
+  // Schulterkamera mit Wandkollision: js/combat.js (rig). Nach dem Tod bleibt sie am Ort.
+  function updateCamera(dt) {
     if (!localPlayer) return;
-    // Im Fahrzeug/Schiff: etwas höher und weiter hinter dem Sitz.
-    const distance = vehicle ? (input.aiming ? 4.4 : 6.0) : (input.aiming ? 3.2 : 4.8);
-    const target = localPlayer.pos.clone(); target.y += vehicle ? 1.75 : 1.35;
-    // Blickrichtung (identisch zur Schussrichtung in fire(), inkl. Pitch bis ±85°).
-    const dir = new T.Vector3(
-      Math.sin(input.yaw) * Math.cos(input.pitch),
-      -Math.sin(input.pitch),
-      Math.cos(input.yaw) * Math.cos(input.pitch)
-    );
-    const desired = new T.Vector3(
-      target.x - dir.x * distance,
-      target.y + 1.1 - dir.y * distance,
-      target.z - dir.z * distance
-    );
-    // Rechteckige Karten (Glutwerk, Wüste, Insel, Wolkenarchiv): Die Verfolger-
-    // kamera bleibt innerhalb der Kartenfläche. Ohne das läge sie bei Spawns nah
-    // an der Randmauer (z. B. Wolkenarchiv ±21, −14) hinter der Außenwand und
-    // der Spieler wäre beim Spawn nicht zu sehen.
-    if (world && world.bounds && !world.radius) {
-      const cb = world.bounds, cm = 0.6;
-      desired.x = Math.max(cb.minX + cm, Math.min(cb.maxX - cm, desired.x));
-      desired.z = Math.max(cb.minZ + cm, Math.min(cb.maxZ - cm, desired.z));
-    }
-    // Steiler Blick nach oben (±85°): Die Kamera würde hinter dem Spieler unter
-    // Boden/Plattform sinken (früher begrenzte ±0,5 rad das von selbst). Sie
-    // gleitet daher an der Oberfläche unter ihr entlang (mind. 0,35 m darüber).
-    if (world && typeof world.heightAt === 'function') {
-      const camFloor = Math.max(localPlayer.pos.y, supportAt(desired.x, desired.z, localPlayer.pos.y + 0.05, 0)) + 0.35;
-      if (desired.y < camFloor) desired.y = camFloor;
-    }
-    camera.position.lerp(desired, 0.22);
-    // Kamera schaut exakt entlang der Blickrichtung (Yaw + Pitch) – das Fadenkreuz
-    // in der Bildmitte stimmt so auch bei steilem Blick mit der Schussrichtung überein.
-    const look = camera.position.clone().addScaledVector(dir, 10);
-    camera.lookAt(look);
+    combat.rig.update(dt, { dt: dt, pos: localPlayer.pos, yaw: input.yaw, pitch: input.pitch, aiming: input.aiming && localPlayer.alive, sprint: lastInput.sprint, moving: !!(lastInput.x || lastInput.z), strafe: lastInput.strafe || 0, air: !localPlayer.onGround, vehicle: !!vehicle, move: vehicle ? null : localPlayer.move });
+    localPlayer.holder.visible = localPlayer.alive && (!!vehicle || !combat.rig.near);
   }
 
+  let gfxPrepared = false;
   function resize() {
     const width = innerWidth, height = innerHeight;
     renderer.setSize(width, height);
@@ -3386,6 +2947,12 @@
   addEventListener('keydown', sfxUnlock, true);
   addEventListener('touchstart', sfxUnlock, { capture: true, passive: true });
 
+  const chat = window.ArenaChat.create({
+    root: $('hud'), t: t, active: function () { return gameState === 'playing' && input.enabled; },
+    name: function () { return nameOf({ name: lobby.name }); }, color: function () { return ctf.state.active ? ctf.COLOR[ctf.state.team] : null; },
+    onOpen: function () { for (const k in keys) keys[k] = false; input.firing = input.aiming = false; },
+    send: function (text) { if (!lobby.current) return false; lobby.sendEvent({ kind: 'chat', text: text }); return realPlayerCount() > 1; }
+  });
   addEventListener('keydown', function (event) {
     const key = event.key.toLowerCase();
     // F1 wirkt wie Esc (Lobby/Übersicht öffnen). Die Browser-Hilfe auf F1 wird dabei
@@ -3415,7 +2982,7 @@
       // E ist Interaktion: Fahrzeug verlassen, oben auf der Radarstation den
       // Orbitallaser feuern oder ein Asset in Reichweite benutzen.
       if (vehicle) exitVehicle();
-      else if (onRadarDeck) fireOrbitalLaser();
+      else if (onRadarDeck) fireSuper();
       else if (nearItem) useInteract(nearItem);
     }
     if (key === ' ' && !event.repeat && !vehicle && localPlayer) {
@@ -3425,29 +2992,31 @@
       if (climb) { climb = null; localPlayer.onGround = false; localPlayer.vy = 0; }
       tryJump(performance.now());
     }
-    if (key === 'r' && !event.repeat) { input.aiming = true; }
-    if (key === 'escape' || isF1) showLobby();
+    if (key === 't' && !event.repeat) switchTeam();
+    if (key === 'r' && !event.repeat) combat.load.reload();
+    if (key >= '1' && key <= '4' && key.length === 1 && !vehicle) combat.load.select(WCFG.order[+key - 1]);
+    if (key === 'escape' || key === 'p' || isF1) showLobby();
   });
   addEventListener('keyup', function (event) {
     keys[event.key.toLowerCase()] = false;
-    if (event.key.toLowerCase() === 'r') input.aiming = false;
     // Tab loslassen = Scoreboard wieder ausblenden (wie Arena/Root).
     if (event.key.toLowerCase() === 'tab' && hudUI) hudUI.showScoreboard(false);
   });
   addEventListener('blur', function () { for (const key in keys) keys[key] = false; input.firing = false; lastTapKey = ''; lastTapTime = 0; if (hudUI) hudUI.showScoreboard(false); });
-  // Pointer Lock wie in der Arena (Spiel/js/input.js): jeder Klick auf das
-  // Canvas lockt die Maus; Esc gibt sie frei (showLobby), nächster Klick lockt wieder.
-  function lockPointer() {
-    if (document.pointerLockElement === canvas || !canvas.requestPointerLock) return;
-    try {
-      const req = canvas.requestPointerLock();
-      // Chrome: nach Esc-Exit kurz gesperrt -> Promise-ablehnung einfach schlucken.
-      if (req && typeof req.catch === 'function') req.catch(function () {});
-    } catch (e) { /* ohne Lock bleibt die Steuerung per Tastatur nutzbar */ }
-  }
+  // Umschauen und Mausfang: js/mouse-look.js (gemeinsam mit der Arena). Esc/P öffnen die Lobby.
+  const mouseLook = window.ArenaMouse.attach({
+    canvas: canvas,
+    active: function () { return gameState === 'playing' && input.enabled; },
+    look: function (dx, dy) {
+      const sens = 0.0022 * combat.rig.sens;
+      input.yaw -= dx * sens;
+      // Maus nach oben (dy < 0) senkt pitch -> Blick schaut nach oben (wie in Spiel/js/input.js)
+      input.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, input.pitch + dy * sens * combat.invert));
+    },
+    lost: function () { showLobby(); }
+  });
   canvas.addEventListener('mousedown', function (event) {
     if (!input.enabled) return;
-    lockPointer();
     if (event.button === 0) { input.firing = true; fire(); }
     if (event.button === 2) input.aiming = true;
   });
@@ -3455,15 +3024,14 @@
     if (event.button === 0) input.firing = false;
     if (event.button === 2) input.aiming = false;
   });
+  let wheelAt = 0;
+  canvas.addEventListener('wheel', function (event) {
+    event.preventDefault(); const n = performance.now(); if (!input.enabled || vehicle || n - wheelAt < 160 || Math.abs(event.deltaY) < 4) return;
+    wheelAt = n; combat.load.cycle(event.deltaY > 0 ? 1 : -1);
+  }, { passive: false });
   canvas.addEventListener('contextmenu', function (event) { event.preventDefault(); });
   document.addEventListener('pointerlockchange', function () {
     if (document.pointerLockElement !== canvas) input.aiming = false;
-  });
-  document.addEventListener('mousemove', function (event) {
-    if (document.pointerLockElement !== canvas || !input.enabled) return;
-    input.yaw -= event.movementX * 0.0022;
-    // Maus nach oben (movementY < 0) senkt pitch -> Blick schaut nach oben (wie in Spiel/js/input.js)
-    input.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, input.pitch + event.movementY * 0.0022));
   });
 
   function dodge(direction) {
@@ -3491,9 +3059,12 @@
     }
     gameState = 'playing';
     input.enabled = true;
+    hideSplash();
+    if (window.ArenaMusic) window.ArenaMusic.play(MAP_ID); if (phys) phys.start();
+    mouseLook.request();
     setHudVisible(true);
     $('mpOverlay').classList.add('hidden');
-    spawnLocal();
+    if (!localPlayer) { enteredAt = elapsed; spawnLocal(); } // aus dem Menü zurück: genau dort weiter
     syncRemotePlayers();
     ensureBot(); // Bot-Präsenz an die aktuelle Spielerzahl koppeln
     if (lobby.current) {
@@ -3509,24 +3080,27 @@
   }
 
   function showLobby() {
-    gameState = 'lobby';
+    chat.close(); gameState = 'lobby';
     input.enabled = false;
     input.firing = false;
     lastTapKey = '';
     lastTapTime = 0;
     setHudVisible(false);
-    if (document.pointerLockElement) document.exitPointerLock();
+    mouseLook.release();
     $('mpOverlay').classList.remove('hidden');
     $('overlayTitle').textContent = lobby.current ? t('env.overlay.lobbyTitle', { code: lobby.current.code }, 'Lobby ' + lobby.current.code) : mapName();
     $('overlayText').textContent = lobby.current ? t('env.overlay.waitSolo', { map: mapName() }, 'Warte auf Mitspieler oder betrete die ' + mapName() + ' allein.') : t('env.overlay.soloPossible', null, 'Solo/Übung ist ohne Mitspieler möglich.');
+    $('btnEnterWorld').textContent = localPlayer ? t('pause.resume', null, 'Weiterspielen') : t('env.overlay.enterMap', null, 'Karte betreten');
+    $('btnTeam').style.display = ctf.state.active && localPlayer && localPlayer.alive ? '' : 'none';
     updatePlayerList();
   }
+  $('btnTeam').addEventListener('click', function () { if (enterWorld()) switchTeam(); });
 
   $('btnEnterWorld').addEventListener('click', enterWorld);
   // Erst die Leave-/Lösch-Nachricht abwarten, dann zum Menü wechseln.
   function leaveAndGoHome() {
     let left = false;
-    const go = function () { if (left) return; left = true; location.href = '../index.html'; };
+    const go = function () { if (left) return; left = true; location.href = window.parent !== window ? '../menu.html' : '../index.html'; };
     if (lobby.current) { lobby.leave(go); setTimeout(go, 1200); } else go();
   }
   $('btnLeaveLobby').addEventListener('click', leaveAndGoHome);
@@ -3568,16 +3142,19 @@
       if (input.firing && input.enabled) fire();
       updateRemotes(dt);
       ensureBot();       // Bot-Präsenz an die echte Spielerzahl koppeln
-      updateBot(dt);     // Bot-Bewegung + Schießen (nur wenn ein Bot existiert)
-      updateProjectiles(dt);
-      updateOrbitalLaser(dt);
+      updateBots(dt);
+      combat.update(dt);
+      flushHits();
+      updateOrbitalLaser(dt); superfx.update(dt); if (phys) phys.update(dt);
       updateLaserWindow(dt);
-      updateCtf(dt);          // CTF: Aufnehmen / Einsammeln / Punkt (nur bei CTF-Karten aktiv)
-      updateCamera();
+      updateCamera(dt);
+      ctf.update(dt, elapsed);
       if (hudUI && localPlayer) {
         // Dodge-Chips (Q/E) wurden aus dem HUD entfernt – nur noch Crosshair-Zustand.
-        hudUI.setCrosshairAiming(input.aiming);
         // Radar-Laser: Cooldown-Chip unten Mitte (60 s), Restzeit im Chip-Text.
+        // Chips nur zeigen, wo die Station nutzbar ist bzw. gerade läuft.
+        const showChip = function (id, on) { const el = hudUI._abilityEls().find(function (x) { return x.dataset.abil === id; }); if (el && (el.style.display !== 'none') !== on) el.style.display = on ? '' : 'none'; };
+        showChip('radar', onRadarDeck || orbital.cooldown > 0); showChip('laserWindow', isGlutwerk);
         hudUI.setAbility('radar', orbital.cooldown / LASER_COOLDOWN, orbital.cooldown <= 0);
         // Laser-Fenster (Glutwerk): Chip zeigt Countdown der offenen Barriere
         // (Fenster läuft) bzw. Rest-Cooldown der Station; sonst bereit.
@@ -3606,8 +3183,15 @@
     if (!isBoxMap && terrain && !frozen) terrain.update(dt, elapsed); // Geländewellen nur für die Mondlandschaft
     if (window.GC && GC.FX && !frozen) GC.FX.update(dt);
     if (atmosFog && !frozen) atmosFog.update(dt, elapsed);
+    // Tod-Anzeige: nur im laufenden Spiel, hinter Menü und Rundenende bleibt das Bild klar.
+    const dead = gameState === 'playing' && !frozen && localPlayer && !localPlayer.alive;
+    if (dead && elapsed >= localPlayer.respawnAt) respawnLocal();
+    ArenaDeath.update(dead && !localPlayer.alive ? { left: localPlayer.respawnAt - elapsed, total: localPlayer.respawnTotal, by: localPlayer.killedBy } : null);
     // Render mit optionalem AO-Post-Pass (GCAO.render fällt auf Direkt-Render zurück)
-    if (window.GCAO) window.GCAO.render(renderer, scene, camera);
+    if (GFX) {
+      if (world && !gfxPrepared) { gfxPrepared = true; world.radius = world.radius || (terrain && terrain.radius); GFX.prepare(world); }
+      GFX.render();
+    } else if (window.GCAO) window.GCAO.render(renderer, scene, camera);
     else renderer.render(scene, camera);
   }
 
@@ -3638,10 +3222,13 @@
   let autoEntered = false;
   let autoEnterSince = 0;      // wann nach dem Splash auf die Welt gewartet wird
   let autoEnterHintShown = false;
+  // Ladebild (Logo + Balken, index.html-Head) erst ausblenden, wenn die Karte steht.
+  function hideSplash() { if (window.__nullspurHideSplash) window.__nullspurHideSplash(); }
   function showWorldNotReady() {
     // Nicht stumm auf der Lobby-Kamera hängen bleiben: Hinweis mit „Karte betreten“
     // im Overlay, falls die Welt nach dem Splash nicht rechtzeitig fertig wird.
     autoEnterHintShown = true;
+    hideSplash();
     gameState = 'lobby';
     input.enabled = false;
     input.firing = false;
@@ -3653,7 +3240,7 @@
   }
   function tryAutoEnter() {
     if (autoEntered || !splashDone) return;
-    if (!world) {
+    if (!world || (GFX && !GFX.ready)) {
       // Welt wird noch gebaut (z. B. Karten-Assets/Bundle noch unterwegs): weiter
       // versuchen; nach 12 s einen sichtbaren Hinweis zeigen statt stumm zu warten.
       if (!autoEnterSince) autoEnterSince = performance.now();
@@ -3683,9 +3270,8 @@
   window.MoonGame = {
     get state() { return gameState; }, get player() { return localPlayer; },
     get remotes() { return remotePlayers; }, get lobby() { return lobby; }, get network() { return network; },
-    get bot() { return bot; }, get botId() { return BOT_ID; }, realPlayerCount: realPlayerCount, ensureBot: ensureBot,
-    get projectiles() { return projectiles; }, get remoteShots() { return remoteShots; },
-    get score() { return score; }, get kills() { return kills; }, get deaths() { return deaths; }, get ammo() { return ammo; },
+    get bot() { return bots[0] || null; }, bots: bots, combat: combat, get botId() { return BOT_ID; }, realPlayerCount: realPlayerCount, ensureBot: ensureBot,
+    get score() { return score; }, get kills() { return kills; }, get deaths() { return deaths; }, get ammo() { return combat.load.mag; },
     get baseAssets() { return baseAssets; }, get vehicle() { return vehicle; }, get nearItem() { return nearItem; },
     get world() { return world; }, get mapName() { return mapName(); }, get isGlutwerk() { return isGlutwerk; },
     get isWueste() { return isWueste; }, get isInsel() { return isInsel; },
@@ -3704,8 +3290,8 @@
     get isPegelwerk() { return isPegelwerk; },
     get isBoxMap() { return isBoxMap; },
     get input() { return input; }, get keys() { return keys; }, get hudUI() { return hudUI; },
-    enter: enterWorld, fire: fire, updateProjectiles: updateProjectiles,
-    segmentHitsWorld: segmentHitsWorld, shotSolidList: shotSolidList,
+    enter: enterWorld, fire: fire,
+    worldTrace: worldTrace, shotSolidList: shotSolidList,
     scene: scene, camera: camera, renderer: renderer,
     dodge: dodge, dodgeCooldown: DODGE_COOLDOWN, doubleTapWindow: DOUBLE_TAP_WINDOW,
     // Bewegung/Sprung/Kollision (Tests): Solids, Leitern, aktiver Aufstieg, Sprung-Haken.
@@ -3722,18 +3308,12 @@
     },
     tryJump: tryJump, surfaceAt: surfaceAt, supportAt: supportAt,
     // Orbitallaser (Tests/Debug): Zustand, Gegnerliste, Auslöser.
-    get onRadarDeck() { return onRadarDeck; }, get orbital() { return orbital; },
+    get onRadarDeck() { return onRadarDeck; }, get superAt() { return superAt; }, fireSuper: fireSuper, superfx: superfx, phys: phys, get orbital() { return orbital; },
     laserEnemies: laserEnemies, fireLaser: fireOrbitalLaser,
     // Laser-Fenster (Glutwerk): Zustand, Solid der Barriere, Auslöser.
     get laserWindow() { return laserWindow; }, openLaserWindow: openLaserWindow,
     laserWindowConfig: { time: LASER_WINDOW_TIME, cooldown: LASER_WINDOW_COOLDOWN },
-    // CTF (Tests/Debug): Zustand, Helfer, Test-Auslöser.
-    get ctf() { return ctfState; }, get ctfTeams() { return ctfTeams; },
-    ctfFlag: ctfFlag, ctfHudText: ctfHudText, dropFlagFor: dropFlagFor,
-    updateCtf: updateCtf, applyCtfEvent: applyCtfEvent, ctfScoreFor: ctfScoreFor,
-    returnFlagToBase: returnFlagToBase, fighterById: fighterById,
-    updateCtfCarryVisuals: updateCtfCarryVisuals, ctfCarrierTeam: ctfCarrierTeam,
-    ctfConfig: { spectateSeconds: CTF_SPECTATE_S },
+    ctf: ctf, get nav() { return nav; }, switchTeam: switchTeam, get chat() { return chat; }, lobbyEvent: function (e) { lobby.emit('event', e); },
     // Multiplayer-Rundenablauf (Tests/Debug): Zustand, Konfiguration, Auslöser.
     get mpMatch() { return mpMatch; }, get elapsed() { return elapsed; },
     mpConfig: { roundS: MP_ROUND_S, intermissionS: MP_INTERMISSION_S, enabled: MP_ENABLED },

@@ -1,28 +1,32 @@
-// Scherbenhof – Level 11, Linienbruch, URL ?map=scherbenhof – Karten-Builder.
+// Scherbenhof – Level 11, Capture the Flag (CTF), URL ?map=scherbenhof – Karten-Builder.
 //
-// Vertrag wie Umgebung/lichtspiel.js (window.Lichtspiel.build) bzw.
-// Umgebung/faltbuch.js (window.Faltbuch.build):
+// Vertrag wie Umgebung/nachtprobe.js / Umgebung/pulsader.js (window.Wueste.build):
 //   window.Scherbenhof.build(T, scene, assets) -> {
 //     group, items, obstacles, solids, ladders, playerRadius, update,
-//     heightAt, bounds, spawns,
+//     heightAt, bounds, spawns, flags, flagPoints, ctf,
 //     felder, felderPunkte, linien, linienRegeln, anzeigetafel, bruecken,
 //     mosaikwaende, kachelbaender, laternen,
 //     setFeldZustand, setTafelBesitz, getBesitzstaende, resetFelder,
 //     id, mapId, name, title, level, lobbyEntry
 //   }
 //
-// Die Modus-Spiellogik des Linienbruchs (2 s Interaktion innerhalb 1,5 m,
-// Abbruch bei beiden Teams auf dem Feld, Überschreiben, Linienprüfung der drei
-// Reihen, drei Spalten und zwei Diagonalen nach jedem Schritt, ein Punkt pro
-// Team und Schritt, 3 s Rundenpause mit neutralen Feldern, Sieg bei vier
-// Punkten und Vorsprung bzw. nach acht Minuten, Verlängerung, 5 s Wiederkehr)
-// steckt NICHT in game.js. Der Builder liefert die neun Spielfliesen als Daten
-// (felder = Zustand + Modell, felderPunkte = reine Daten ohne THREE-Objekte,
-// linien = die acht Wertungslinien, linienRegeln = Regelwerk) und schaltet über
+// Modus: Capture the Flag. Die CTF-Spiellogik (Aufnehmen, Fallenlassen,
+// Zurückbringen, Punkt, 15 s Zuschauen, HUD) steckt generisch in game.js und
+// aktiviert sich, sobald build() flags/flagPoints/ctf liefert – wie bei
+// nachtprobe.js und pulsader.js. Die früheren Linienbruch-Daten (neun
+// Spielfliesen als felder/felderPunkte, linien, linienRegeln, anzeigetafel,
+// setFeldZustand …) bleiben als Hofausstattung erhalten; eine Linienbruch-
+// Spiellogik gibt es in game.js weiterhin nicht. Der Builder schaltet über
 //   setFeldZustand(index|id|kennung|richtung, {owner, progress, claimingTeam})
 //   setTafelBesitz([9 Besitzstände])   getBesitzstaende()   resetFelder()
-// nur die Darstellung (Fliese + zweiseitige Rastertafel) und die Datenfelder
-// um. Punkte, Linien, Zeiten und Besitzwechsel zählt der Builder nicht.
+// nur die Darstellung (Fliese + zweiseitige Rastertafel) und die Datenfelder um.
+//
+// CTF: flags/flagPoints = [{ id:'west', team:'west', symbol:'triangle',
+//   x:−52, y:0,45, z:0, r:2,2, … }, { id:'east', team:'east', symbol:'square',
+//   x:+52, y:0,45, z:0, r:2,2, … }] (y = Standfläche des Flaggenständers auf
+//   dem Podest, footY = 0,20 = Fuß des Podests). ctf bündelt denselben Inhalt.
+//   Podest (3,4 × 0,25 × 3,4 m, begehbar), Stange, Fahne und Zeichen baut der
+//   Builder self-contained aus THREE-Primitiven (keine Bündel-Assets).
 //
 // Achsen: Konzept x → Spiel x, Konzept z → Spiel z, Konzept y → Spiel y.
 // Nord = −z, Süd = +z, West = −x, Ost = +x. Karte 120 × 104 m: x −60…+60,
@@ -95,6 +99,15 @@
 //            sich selbst um 90°. Vier Anker je Team bei (|x|, z) = (50, ±3,2)
 //            und (54, ±3,2); West = Team west, Ost = Team east. Ausgänge an
 //            beiden Enden (|z| > 8) führen direkt nach Nord/Süd.
+//   Basen    Zwei CTF-Flaggenpodeste bei (±52, 0) im Spawn-Hof hinter den
+//            Blenden: zweistufiges Keramikpodest (unten 3,4 × 0,10 × 3,4,
+//            oben 2,9 × 0,15 × 2,9, Standfläche y = 0,45, begehbar), Stange
+//            2,70 m mit Knauf, Fahne (1,30 × 0,80 m, weht zur Hofmitte) mit
+//            Teamzeichen (West Dreieck, Ost Quadrat) und Leuchtring. West
+//            Ultramarin, Ost Koralle; je ein teamfarbenes Punktlicht bei
+//            y = 2,4. Die Podeste liegen zwischen den vier Spawn-Ankern
+//            (Abstand ≥ 1,5 m zur Podestkante) und außerhalb der Aufnahme-
+//            radius-Vorzone der Anker (3,77 m > 2,2 m).
 //   Marken   Fliesensonne (Breite ×2 → 12 × 3,2 × 0,45, Variante a) an der
 //            Nordwand bei (0, 3,00, −52), Bildseite nach Süden; Wellenrelief
 //            (12 × 3,2 × 0,45, Variante b, yaw π) an der Südwand bei (0, 3,00,
@@ -192,16 +205,17 @@
   const LANTERN_Y = 2.80;        // Unterkante 2,60 m über der Lauffläche, Oberkante 3,70
   const LANTERN_WALL_X = 48;     // Nord/Süd bei x = ±48
 
-  // Lobby-/Menü-Eintrag (Level 11, Linienbruch).
+  // Lobby-/Menü-Eintrag (Level 11, CTF).
   const LOBBY_ENTRY = {
     id: MAP_ID,
     param: 'map=' + MAP_ID,
     level: LEVEL,
     title: 'Scherbenhof',
     subtitle: 'Innenhof einer Keramikwerkstatt',
-    mode: 'linienbruch',
+    mode: 'ctf',
     size: '120 × 104 m',
     spawns: 8,
+    flags: 2,
     felder: 9,
   };
 
@@ -211,6 +225,34 @@
     { id: 'west', name: 'Ultramarin', symbol: 'dreieck', form: 'dreieck', color: '#253cc7', seite: 'west' },
     { id: 'east', name: 'Koralle', symbol: 'quadrat', form: 'quadrat', color: '#e05249', seite: 'ost' },
   ];
+
+  // CTF-Basen (Fuß des Flaggenpodests): West = Ultramarin (Dreieck), Ost =
+  // Koralle (Quadrat), je im Spawn-Hof hinter der Blende bei (±52, 0).
+  // symbol nutzt die Werte, die game.js für die Rückenfahne kennt
+  // ('triangle' → Dreieck, 'square' → Quadrat). yaw dreht die Fahne zur
+  // Hofmitte (lokal +Z → West +x, Ost −x).
+  const FLAG_DEFS = [
+    { id: 'west', team: 'west', name: 'Ultramarin', symbol: 'triangle', color: '#ff3b30', x: -52, z: 0, yaw: Math.PI / 2 },
+    { id: 'east', team: 'east', name: 'Koralle', symbol: 'square', color: '#2f8cff', x: 52, z: 0, yaw: -Math.PI / 2 },
+  ];
+  const PLINTH_HX = 1.7;            // untere Podeststufe 3,4 × 3,4 m (halbe Kante)
+  const PLINTH_TOP_HX = 1.45;       // obere Podeststufe 2,9 × 2,9 m (halbe Kante)
+  const PLINTH_STEP_H = 0.10;       // Höhe der unteren Stufe
+  const PLINTH_TOP = FLOOR_Y + 0.25; // 0,45: begehbare Standfläche (Stufe 0,25 ≤ STEP_UP 0,5)
+  const FLAG_POLE_H = 2.70;         // Stangenhöhe über der Standfläche
+  const FLAG_CLOTH_W = 1.30;        // Fahnenlänge (entlang +Z lokal, zur Hofmitte)
+  const FLAG_CLOTH_H = 0.80;        // Fahnenhöhe
+  const FLAG_CLOTH_PAD = 0.08;      // Abstand Tuchanfang von der Stangenmitte
+  const FLAG_RADIUS = 2.2;          // Aufnahme-/Interaktionsradius um das Podest
+
+  // Sanfte Tuchwelle: am Mast (z = FLAG_CLOTH_PAD) fest, zum freien Ende hin
+  // wachsend. Wird in update() je Fahne und Zeichen ausgewertet.
+  function flagWave(fc, z, t) {
+    const w = Math.max(0, Math.min(1, (z - FLAG_CLOTH_PAD) / FLAG_CLOTH_W));
+    return fc.amp * w * w * Math.sin(z * 3.4 - t * 3.2 + fc.phase)
+      + fc.amp * 0.35 * w * Math.sin(z * 6.1 - t * 5.3 + fc.phase * 1.7);
+  }
+
 
   // Neun Spielfliesen in Zeilenfolge Nord → Süd, je Zeile West → Ost.
   const FELD_DEFS = [];
@@ -803,6 +845,98 @@
     const spawns = SPAWN_DEFS.map(function (sp) { return { x: sp.x, z: sp.z, yaw: sp.yaw, team: sp.team }; });
 
     // =========================================================================
+    // 4b · CTF-Basen bei x = ±52, z = 0: Flaggenpodest + Flaggenständer
+    //      (self-contained aus THREE-Primitiven; Fuß FLOOR_Y, Standfläche
+    //      PLINTH_TOP = 0,45)
+    // =========================================================================
+    // Die Basen stehen im Spawn-Hof der Teams (hinter den Blenden bei x = ±44)
+    // zwischen den vier Ankern (|x| = 50/54, |z| = 3,2): Podestkante 1,5 m von
+    // den Ankern entfernt, Anker 3,77 m vom Flaggenmittelpunkt (> FLAG_RADIUS).
+    // Die Gruppen bleiben ungebacken (keepGroups): Fahne weht, Leuchtmaterial
+    // pulsiert in update(). Die Flaggenstange ist ein reiner Blocker (walk:false),
+    // das Podest ein begehbares Solid (Stufe 0,25 m ≤ STEP_UP 0,5).
+    const flags = [];        // zwei CTF-Flaggenpunkte (West Ultramarin, Ost Koralle)
+    const flagCloths = [];   // { geo, base, amp, phase, symZ, symbols[] } für update()
+    const flagGlowMats = []; // leuchtende Team-Materialien (Puls in update())
+
+    function addFlagBase(def) {
+      const g = new T.Group();
+      g.name = 'Scherbenhof_Flaggenbasis_' + def.team;
+      g.position.set(def.x, 0, def.z);
+      g.rotation.y = def.yaw;   // lokal +Z (Fahne) zeigt zur Hofmitte
+      root.add(g);
+      keepGroups.push(g);      // nicht backen: Tuch und Leuchtmaterial bewegen sich
+
+      const teamCol = new T.Color(def.color);
+      const stoneMat = new T.MeshStandardMaterial({ color: 0xd9cfb9, roughness: 0.88, metalness: 0.02 });
+      stoneMat.name = 'Scherbenhof_Flaggenpodest_' + def.team;
+      const stoneFootMat = new T.MeshStandardMaterial({ color: 0xb7a98f, roughness: 0.92, metalness: 0.02 });
+      stoneFootMat.name = 'Scherbenhof_FlaggenpodestFuss_' + def.team;
+      const metalMat = new T.MeshStandardMaterial({ color: 0xb08a4a, roughness: 0.45, metalness: 0.65 });
+      metalMat.name = 'Scherbenhof_Flaggenstange_' + def.team;
+      const clothMat = new T.MeshStandardMaterial({
+        color: teamCol, emissive: teamCol, emissiveIntensity: 0.38,
+        roughness: 0.78, metalness: 0.0, side: T.DoubleSide,
+      });
+      clothMat.name = 'Scherbenhof_Flaggentuch_' + def.team;
+      const trimMat = new T.MeshStandardMaterial({
+        color: teamCol, emissive: teamCol, emissiveIntensity: 0.55,
+        roughness: 0.5, metalness: 0.0,
+      });
+      trimMat.name = 'Scherbenhof_Flaggenring_' + def.team;
+      const symbolMat = new T.MeshStandardMaterial({
+        color: 0x1b1424, roughness: 0.6, metalness: 0.0, side: T.DoubleSide,
+      });
+      symbolMat.name = 'Scherbenhof_Flaggenzeichen_' + def.team;
+      clothMat.userData.baseGlow = 0.38;
+      trimMat.userData.baseGlow = 0.55;
+      flagGlowMats.push(clothMat, trimMat);
+
+      function addMesh(geo, mat, x, y, z) {
+        const m = new T.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        m.castShadow = mat !== clothMat;
+        m.receiveShadow = mat !== clothMat;
+        g.add(m);
+        return m;
+      }
+
+      // a · Zweistufiges Podest: untere Stufe 3,4 × 0,10 × 3,4 (Fuß bei y = 0,20),
+      //     obere Stufe 2,9 × 0,15 × 2,9 → Standfläche PLINTH_TOP = 0,45.
+      const topH = PLINTH_TOP - FLOOR_Y - PLINTH_STEP_H;
+      addMesh(new T.BoxGeometry(PLINTH_HX * 2, PLINTH_STEP_H, PLINTH_HX * 2), stoneFootMat, 0, FLOOR_Y + PLINTH_STEP_H / 2, 0);
+      addMesh(new T.BoxGeometry(PLINTH_TOP_HX * 2, topH, PLINTH_TOP_HX * 2), stoneMat, 0, FLOOR_Y + PLINTH_STEP_H + topH / 2, 0);
+
+      // b · Teamfarbenes Einlegequadrat auf der Standfläche (vier Leuchtstreifen).
+      for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI / 2;
+        const strip = addMesh(new T.BoxGeometry(1.9, 0.02, 0.12), trimMat, Math.sin(a) * 0.86, PLINTH_TOP + 0.01, Math.cos(a) * 0.86);
+        strip.rotation.y = a;
+      }
+
+      // f · Kollision: begehbares Podest + reiner Stangen-Blocker (Laufen,
+      //     Schüsse). Rover-Obstacle als Kreis um das Podest.
+      solidBox(def.x, def.z, PLINTH_HX, PLINTH_HX, PLINTH_TOP, { yaw: 0, plinth: true, team: def.team });
+      obstacleBox(def.x, def.z, 0, PLINTH_HX, PLINTH_HX, 'plinth');
+      // g · CTF-Flaggenpunkt (Fuß des Podests = def.x, FLOOR_Y, def.z).
+      flags.push({
+        id: def.id,
+        team: def.team,
+        name: def.name,
+        symbol: def.symbol,
+        color: def.color,
+        x: def.x,
+        y: PLINTH_TOP,   // Standfläche des Flaggenständers auf dem Podest
+        z: def.z,
+        footY: FLOOR_Y,  // Fuß des Flaggenpodests
+        r: FLAG_RADIUS,
+        yaw: def.yaw,
+        plinth: { x: def.x, z: def.z, hx: PLINTH_HX, hz: PLINTH_HX, top: PLINTH_TOP },
+      });
+    }
+    for (const def of FLAG_DEFS) addFlagBase(def);
+
+    // =========================================================================
     // 5 · Brücken bei z = ±40: Decks, Geländer, Stützen, Rampen (in der Fläche
     //     ×2 skaliert, Höhen unverändert)
     // =========================================================================
@@ -1198,6 +1332,10 @@
     const nordLicht = addPoint('Scherbenhof_Nordbruecke_Licht', 0xffe2b8, 8, 18, 0, 5.2, -BRIDGE_Z);
     const suedLicht = addPoint('Scherbenhof_Suedbruecke_Licht', 0xffe2b8, 8, 18, 0, 5.2, BRIDGE_Z);
     const mitteLicht = addPoint('Scherbenhof_Hofmitte_Licht', 0xfff0d4, 7, 16, 0, 6.4, 0);
+    // Teamfarbene Akzentlichter an den beiden CTF-Basen (Flaggenpodeste).
+    for (const def of FLAG_DEFS) {
+      addPoint('Scherbenhof_Flaggenlicht_' + def.team, def.x < 0 ? 0x6f86ff : 0xff8a7a, 6, 12, def.x, 2.4, def.z);
+    }
 
     // Warme Sockelplatte unter dem Hof (Kulisse, ohne Kollision): gibt der
     // Lobby- und Übersichtskamera einen Grund statt Leere.
@@ -1267,6 +1405,26 @@
         const phase = variant === 'a' ? 0 : 1.4;
         mat.emissiveIntensity = 0.60 + 0.14 * Math.sin(t * 1.7 + phase);
       });
+      // CTF-Fahnen: Tuch weht sanft (Mast fest, freies Ende schwingt), die
+      // Teamzeichen folgen der Tuchwelle, die Leuchtmaterialien atmen leicht.
+      for (let i = 0; i < flagCloths.length; i++) {
+        const fc = flagCloths[i];
+        const pos = fc.geo.attributes.position;
+        for (let k = 0; k < pos.count; k++) {
+          pos.setX(k, flagWave(fc, fc.base[k * 3 + 2], t));
+        }
+        pos.needsUpdate = true;
+        fc.geo.computeVertexNormals();
+        const symOff = flagWave(fc, fc.symZ, t);
+        for (let k = 0; k < fc.symbols.length; k++) {
+          const sm = fc.symbols[k];
+          sm.position.x = symOff + sm.userData.side * 0.05;
+        }
+      }
+      for (let i = 0; i < flagGlowMats.length; i++) {
+        const gm = flagGlowMats[i];
+        gm.emissiveIntensity = gm.userData.baseGlow * (1 + 0.18 * Math.sin(t * 1.9 + i * 1.1));
+      }
       // Keramikstaub: langsam aufsteigen, oben wieder unten einsetzen.
       if (motePoints) {
         const d = dt || 0.016;
@@ -1294,6 +1452,14 @@
       }
     }
 
+    const ctf = {
+      enabled: true,
+      mode: 'ctf',
+      teams: ['west', 'east'],
+      flags: flags,
+      captureRadius: FLAG_RADIUS,
+    };
+
     return {
       group: root,
       items: items,
@@ -1305,6 +1471,10 @@
       heightAt: heightAt,
       bounds: BOUNDS,
       spawns: spawns,
+      // CTF-Flaggenpunkte (West Ultramarin, Ost Koralle).
+      flags: flags,
+      flagPoints: flags,
+      ctf: ctf,
       // Neun Spielfliesen: felder = Zustand + Modell, felderPunkte = reine Daten,
       // linien = die acht Wertungslinien, linienRegeln = Regelwerk des Linienbruchs.
       felder: felder,
@@ -1345,6 +1515,7 @@
     lobbyEntry: LOBBY_ENTRY,
     LOBBY_ENTRY: LOBBY_ENTRY,
     SPAWN_DEFS: SPAWN_DEFS,
+    FLAG_DEFS: FLAG_DEFS,
     FELD_DEFS: FELD_DEFS,
     LINIEN: LINIEN,
     LINIEN_REGELN: LINIEN_REGELN,

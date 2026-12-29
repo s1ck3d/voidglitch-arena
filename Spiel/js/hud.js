@@ -208,7 +208,6 @@
     // Schaden erkannt (Leben oder Schild gesunken): Vignette + Richtungsbogen
     const before = this._prevHp + this._prevSh;
     const now = player.health + player.shield;
-    if (now < before - 0.5) ui.damage(before - now, nearestEnemyAngle(player, bots));
     this._prevHp = player.health;
     this._prevSh = player.shield;
 
